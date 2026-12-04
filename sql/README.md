@@ -18,7 +18,8 @@ Database đang chạy thật. Đọc `docs/DEPLOY.md` mục 5 trước khi chạ
 | 10 | `HongCha_HRM_V84.43_Manager_Penalty_Rules.sql` | Manager được cấu hình quy tắc phạt tự động (policy `payroll_penalty_rules_manager_manage`) |
 | 11 | `HongCha_HRM_V84.46_Shift_Conflict_Fix.sql` | Sửa lỗi "trùng ca" khi xếp người đã đăng ký: bỏ qua đăng ký chờ trong cùng ca + tự chốt đăng ký khi gán người |
 | 12 | `HongCha_HRM_V84.49_Manager_Device_Delete.sql` | Manager có `device_manage` được xóa thiết bị chấm công đã thu hồi/từ chối (giữ nguyên chặn xóa khi có lịch sử) |
-| 13 | `HongCha_HRM_V84.50_Manager_Registration_Settings.sql` | Manager có `schedule_manage` được **lưu mẫu đăng ký ca** và **mở đăng ký thủ công** (trước đây 2 hàm chỉ cho Owner nên Manager bị FORBIDDEN dù Owner đã bật quyền) |
+| 13 | `HongCha_HRM_V84.50_Manager_Registration_Settings.sql` | Manager có `schedule_manage` được **lưu mẫu đăng ký ca** và **mở đăng ký thủ công** (2 hàm RPC trước đây chỉ cho Owner) |
+| 14 | `HongCha_HRM_V84.51_Manager_Schedule_Config_Trigger.sql` | **Sửa lỗi `FORBIDDEN_OWNER_CONFIGURATION`**: 4 trigger `guard_owner_schedule_configuration` / `guard_registration_window_write` chỉ cho Owner → nay cho Manager có `schedule_manage` (mẫu ca, mẫu tuần, giờ đăng ký ca, cửa sổ đăng ký) |
 
 Thứ tự 1→13 là thứ tự đã áp dụng theo thời gian. Tất cả file đều **additive**, có `BEGIN/COMMIT` + block `preflight`.
 

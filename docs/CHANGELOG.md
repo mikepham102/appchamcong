@@ -459,7 +459,37 @@ const pendingPeople=[...new Map(active.flatMap(x=>pendingBySchedule.get(x.id)||[
 
 **Files:** `sql/migrations/HongCha_HRM_V84.49_Manager_Device_Delete.sql` · `sql/rollback/HongCha_HRM_V84.49_Rollback.sql`
 
-## V84.50 — Rà soát toàn bộ: Manager bị chặn ở 3 chỗ còn lại (30/10/2026)
+## V84.51 — Lỗi `FORBIDDEN_OWNER_CONFIGURATION`: trigger vẫn chặn Manager (30/10/2026)
+
+**Hiện tượng:** Sau V84.50 (RPC đã cho Manager), bấm **Lưu mẫu tuần** vẫn báo
+`Không thể lưu mẫu tuần: FORBIDDEN_OWNER_CONFIGURATION`.
+
+**Nguyên nhân — lớp thứ 3 mà 2 lần sửa trước chưa chạm tới: TRIGGER.**
+`save_weekly_shift_plan` / `save_shift_template` / `save_shift_registration_settings` đã cho Manager,
+trigger `enforce_manager_business_permission` (V84.31) cũng đã cho, nhưng **4 trigger "guard" thời V66–V70**
+vẫn chỉ nhận `role='owner'` và chạy sau cùng:
+
+| Trigger | Bảng | Hàm | Lỗi trả về |
+|---|---|---|---|
+| `trg_owner_weekly_shift_plan` | `weekly_shift_plan_items` | `guard_owner_schedule_configuration()` | `FORBIDDEN_OWNER_CONFIGURATION` |
+| `trg_owner_shift_templates` | `shift_templates` | `guard_owner_schedule_configuration()` | `FORBIDDEN_OWNER_CONFIGURATION` |
+| `trg_owner_registration_rules` | `shift_registration_recurring_rules` | `guard_owner_schedule_configuration()` | `FORBIDDEN_OWNER_CONFIGURATION` |
+| `trg_owner_registration_windows` | `shift_registration_windows` | `guard_registration_window_write()` | `FORBIDDEN_OWNER_REGISTRATION_SETTINGS` |
+
+**Sửa (V84.51):** cả 2 hàm guard thêm nhánh Manager có `schedule_manage`,
+chỉ khi `store_id` của dòng dữ liệu trùng `profiles.store_id` của Manager.
+Giữ nguyên: Owner, cron/hệ thống (`auth.uid() is null`), và ngoại lệ "nhân viên tự mở cửa sổ đăng ký"
+(`app.hr_registration_auto_open = 'on'`).
+
+**Bài học kiểm thử:** một thao tác ghi có thể bị chặn ở **3 lớp** — UI → RPC/RLS → **trigger**.
+Khi Manager báo FORBIDDEN, phải rà cả `pg_trigger` chứ không chỉ `pg_proc`.
+
+**Công cụ:** `sql/audits/HongCha_HRM_Manager_Permission_Gaps_ReadOnly.sql` mục 5 liệt kê 4 trigger này
+kèm cột `v8451_applied`.
+
+**Files:** `sql/migrations/HongCha_HRM_V84.51_Manager_Schedule_Config_Trigger.sql` · `sql/rollback/HongCha_HRM_V84.51_Rollback.sql`
+
+
 
 **Hiện tượng:** Owner đã bật quyền trong *Quản trị → Quyền Manager* nhưng Manager vẫn bị từ chối khi thao tác.
 
