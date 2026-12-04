@@ -13,6 +13,11 @@
 // Sửa thêm: ghi audit_logs thất bại KHÔNG còn làm hỏng kết quả đã thành công
 // (trước đây mật khẩu đã đổi nhưng API trả 500 PASSWORD_CHANGED_AUDIT_FAILED).
 
+// V84.50 (30/10/2026)
+//   Cho phép Manager có quyền `employee_edit` (bảng manager_permissions) đổi mật
+//   khẩu cho nhân viên THUỘC ĐÚNG chi nhánh của mình. Trước đây chỉ Owner
+//   => Owner bật quyền sửa hồ sơ cho Manager nhưng Manager vẫn bị 403.
+
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 
 const corsHeaders = {
@@ -52,7 +57,10 @@ Deno.serve(async (req) => {
       .eq("id", callerId)
       .single();
     if (callerError || !caller) return json({ error: "PROFILE_NOT_FOUND" }, 403);
-    if (caller.role !== "owner" || caller.employment_status !== "active") return json({ error: "FORBIDDEN" }, 403);
+    if (caller.employment_status !== "active" || (caller.role !== "owner" && caller.role !== "manager")) {
+      return json({ error: "FORBIDDEN" }, 403);
+    }
+    const callerIsOwner = caller.role === "owner";
 
     const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
     const employeeId = String(body["employee_id"] || "").trim();
@@ -79,17 +87,45 @@ Deno.serve(async (req) => {
     // V84.32: Owner được đổi mật khẩu cho nhân viên ở BẤT KỲ chi nhánh nào họ sở hữu.
     // Bản trước so sánh `employee.store_id !== caller.store_id` nên chặn nhầm khi
     // Owner đang làm việc ở chi nhánh khác với chi nhánh của nhân viên.
-    const { data: branchAccess, error: branchError } = await admin
-      .from("store_memberships")
-      .select("id")
-      .eq("user_id", callerId)
-      .eq("store_id", employee.store_id)
-      .eq("role", "owner")
-      .eq("is_active", true)
-      .maybeSingle();
+    // V84.50: Manager chỉ thao tác trong ĐÚNG chi nhánh của mình và phải có
+    // quyền `employee_edit` đang bật cho chi nhánh đó.
+    if (!callerIsOwner) {
+      if (!caller.store_id || caller.store_id !== employee.store_id) {
+        return json({ error: "FORBIDDEN_BRANCH_SCOPE" }, 403);
+      }
+      const { data: managerMembership, error: membershipError } = await admin
+        .from("store_memberships")
+        .select("id")
+        .eq("user_id", callerId)
+        .eq("store_id", employee.store_id)
+        .eq("role", "manager")
+        .eq("is_active", true)
+        .maybeSingle();
+      if (membershipError || !managerMembership) {
+        return json({ error: "FORBIDDEN_BRANCH_SCOPE" }, 403);
+      }
+      const { data: permission, error: permissionError } = await admin
+        .from("manager_permissions")
+        .select("enabled")
+        .eq("store_id", employee.store_id)
+        .eq("permission_key", "employee_edit")
+        .maybeSingle();
+      if (permissionError || permission?.enabled !== true) {
+        return json({ error: "FORBIDDEN_PERMISSION" }, 403);
+      }
+    } else {
+      const { data: branchAccess, error: branchError } = await admin
+        .from("store_memberships")
+        .select("id")
+        .eq("user_id", callerId)
+        .eq("store_id", employee.store_id)
+        .eq("role", "owner")
+        .eq("is_active", true)
+        .maybeSingle();
 
-    if (branchError || !branchAccess) {
-      return json({ error: "FORBIDDEN_BRANCH_SCOPE" }, 403);
+      if (branchError || !branchAccess) {
+        return json({ error: "FORBIDDEN_BRANCH_SCOPE" }, 403);
+      }
     }
 
     const { error: updateError } = await admin.auth.admin.updateUserById(employeeId, { password: newCredential });
@@ -103,7 +139,7 @@ Deno.serve(async (req) => {
       entity_type: "profile",
       entity_id: employeeId,
       old_data: null,
-      new_data: { email: employee.email, full_name: employee.full_name },
+      new_data: { email: employee.email, full_name: employee.full_name, actor_role: caller.role },
     });
     if (auditError) console.error("change_employee_password audit insert failed:", auditError.message);
 

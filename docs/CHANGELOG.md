@@ -459,6 +459,31 @@ const pendingPeople=[...new Map(active.flatMap(x=>pendingBySchedule.get(x.id)||[
 
 **Files:** `sql/migrations/HongCha_HRM_V84.49_Manager_Device_Delete.sql` · `sql/rollback/HongCha_HRM_V84.49_Rollback.sql`
 
+## V84.50 — Rà soát toàn bộ: Manager bị chặn ở 3 chỗ còn lại (30/10/2026)
+
+**Hiện tượng:** Owner đã bật quyền trong *Quản trị → Quyền Manager* nhưng Manager vẫn bị từ chối khi thao tác.
+
+**Cách rà:** quét toàn bộ `role==='owner'` ở frontend (68 chỗ) + toàn bộ `SECURITY DEFINER` function ở DB, đối chiếu với 12 khoá quyền. Chỉ còn 3 chỗ **thật sự chặn** (các chỗ khác là chủ ý: chi nhánh, quyền Manager, duyệt hồ sơ, kỳ lương).
+
+| # | Chức năng | Nguyên nhân | Sửa |
+|---|---|---|---|
+| 1 | **Đăng ký ca → Lưu mẫu** | `save_shift_registration_settings()` yêu cầu `role='owner'` | **V84.50**: Manager có `schedule_manage` được lưu, chỉ trong chi nhánh của mình |
+| 2 | **Đăng ký ca → Mở thủ công** | `open_shift_registration_window()` yêu cầu `role='owner'` | **V84.50**: Manager có `schedule_manage` được mở, chỉ trong chi nhánh của mình |
+| 3 | **Đổi mật khẩu nhân viên** | Edge Function `change-employee-password` chỉ nhận Owner | **V84.50**: Manager có `employee_edit`, cùng chi nhánh, và có `store_memberships` role=manager đang bật |
+
+**Kèm theo (ngăn lỗi "bấm không có gì xảy ra"):**
+- Khối nút Lưu/Mở đăng ký ca trước bị **ẩn cứng** với Manager (`profile.role!=='owner'`) — nay hiện theo `schedule_manage`.
+- Ô "Đặt lại mật khẩu" trong hồ sơ nhân viên trước chỉ hiện cho Owner — nay hiện khi có `employee_edit`.
+- Trang chủ: việc "Duyệt Off Ca" chỉ hiện khi có `leave_manage`; "Quên checkout / Ca chưa check-in" chỉ hiện khi có `attendance_process` (ô đếm "cần xử lý" tính đúng theo quyền, không còn cộng việc Manager không mở được).
+- Danh sách nhân viên: nút **Sửa** trước hiện cho Manager ở **mọi** dòng (kể cả Manager khác) — nay chỉ với nhân viên `role='employee'` và cần `employee_edit`. Thêm chặn tương ứng trong `saveEmployee()`.
+
+**Vẫn là Owner-only có chủ ý:** chuyển chi nhánh nhân viên, cấu hình Quyền Manager, duyệt yêu cầu sửa hồ sơ (`profileChanges`), tạo/chốt kỳ lương, đổi vai trò/đơn giá giờ.
+
+**Công cụ kiểm tra:** `sql/audits/HongCha_HRM_Manager_Permission_Gaps_ReadOnly.sql` — liệt kê mọi hàm còn hard-code `role='owner'`, 12 khoá quyền đang bật và quyền thực tế của từng Manager.
+
+**Files:** `sql/migrations/HongCha_HRM_V84.50_Manager_Registration_Settings.sql` · `sql/rollback/HongCha_HRM_V84.50_Rollback.sql` · `supabase/functions/change-employee-password/index.ts` · `index.html`
+
+
 
 
 

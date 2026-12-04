@@ -3604,13 +3604,15 @@ async function loadOwnerOverview(){
   const ownerActionCount=ownerTodaySummary.needsAction;
   if(el('statEmployees'))el('statEmployees').textContent=(emps||[]).length;
   const canDeviceTask=profile.role==='owner'||(profile.role==='manager'&&hasManagerPermission('device_manage'));
-  if(el('statPending'))el('statPending').textContent=storeRegs.length+(canDeviceTask?storeDevs.length:0)+(leaves||[]).length+ownerActionCount;if(el('statShift'))el('statShift').textContent=(todayShifts||[]).filter(x=>x.status!=='cancelled').length;if(el('statLate'))el('statLate').textContent=storeAtts.filter(x=>Number(x.late_minutes||0)>0).length;
+  const canLeaveTask=profile.role==='owner'||(profile.role==='manager'&&hasManagerPermission('leave_manage'));
+  const canAttendanceTask=profile.role==='owner'||(profile.role==='manager'&&hasManagerPermission('attendance_process'));
+  if(el('statPending'))el('statPending').textContent=storeRegs.length+(canDeviceTask?storeDevs.length:0)+(canLeaveTask?(leaves||[]).length:0)+(canAttendanceTask?ownerActionCount:0);if(el('statShift'))el('statShift').textContent=(todayShifts||[]).filter(x=>x.status!=='cancelled').length;if(el('statLate'))el('statLate').textContent=storeAtts.filter(x=>Number(x.late_minutes||0)>0).length;
   const pending=[];
   
-  if((leaves||[]).length)pending.push(`<button type="button" class="owner-task" onclick="openOwnerTask('leaves')"><span class="owner-task-icon">OFF</span><span class="owner-task-copy"><b>Duyệt Off Ca</b><span>${leaves.length} yêu cầu nghỉ đang chờ.</span></span><span class="owner-task-count">${leaves.length}</span></button>`);
+  if((leaves||[]).length&&canLeaveTask)pending.push(`<button type="button" class="owner-task" onclick="openOwnerTask('leaves')"><span class="owner-task-icon">OFF</span><span class="owner-task-copy"><b>Duyệt Off Ca</b><span>${leaves.length} yêu cầu nghỉ đang chờ.</span></span><span class="owner-task-count">${leaves.length}</span></button>`);
   if(storeDevs.length&&canDeviceTask)pending.push(`<button type="button" class="owner-task" onclick="openOwnerTask('devices')"><span class="owner-task-icon">⌁</span><span class="owner-task-copy"><b>Duyệt thiết bị</b><span>${storeDevs.length} thiết bị cần xác nhận.</span></span><span class="owner-task-count">${storeDevs.length}</span></button>`);
-  if(ownerTodaySummary.missingCheckout)pending.push(`<button type="button" class="owner-task" onclick="openOwnerTask('missing_checkout')"><span class="owner-task-icon">!</span><span class="owner-task-copy"><b>Xử lý quên checkout</b><span>${ownerTodaySummary.missingCheckout} ca chưa checkout · cần bổ sung giờ ra.</span></span><span class="owner-task-count">${ownerTodaySummary.missingCheckout}</span></button>`);
-  if(ownerTodaySummary.noCheckin)pending.push(`<button type="button" class="owner-task" onclick="openOwnerTask('attendance')"><span class="owner-task-icon">!</span><span class="owner-task-copy"><b>Ca chưa check-in</b><span>${ownerTodaySummary.noCheckin} ca đã đến giờ nhưng chưa chấm công.</span></span><span class="owner-task-count">${ownerTodaySummary.noCheckin}</span></button>`);
+  if(ownerTodaySummary.missingCheckout&&canAttendanceTask)pending.push(`<button type="button" class="owner-task" onclick="openOwnerTask('missing_checkout')"><span class="owner-task-icon">!</span><span class="owner-task-copy"><b>Xử lý quên checkout</b><span>${ownerTodaySummary.missingCheckout} ca chưa checkout · cần bổ sung giờ ra.</span></span><span class="owner-task-count">${ownerTodaySummary.missingCheckout}</span></button>`);
+  if(ownerTodaySummary.noCheckin&&canAttendanceTask)pending.push(`<button type="button" class="owner-task" onclick="openOwnerTask('attendance')"><span class="owner-task-icon">!</span><span class="owner-task-copy"><b>Ca chưa check-in</b><span>${ownerTodaySummary.noCheckin} ca đã đến giờ nhưng chưa chấm công.</span></span><span class="owner-task-count">${ownerTodaySummary.noCheckin}</span></button>`);
   if(el('ownerPending'))el('ownerPending').innerHTML=`<div class="owner-task-list">${pending.join('')||'<div class="notice ok">Không có việc chờ xử lý.</div>'}</div>`;
  }catch(e){console.error('loadOwnerOverview',e);if(el('ownerPending'))el('ownerPending').innerHTML='<div class="notice warn">Không tải được tổng quan. Vui lòng thử lại.</div>';}
 }
@@ -3961,7 +3963,7 @@ const MANAGER_PERMISSION_DEFS=[
  {key:'schedule_manage',label:'Lịch làm việc & ca',description:'Tạo lịch, phân ca và quản lý mẫu ca/mẫu tuần.'},
  {key:'shift_registration',label:'Duyệt đăng ký ca',description:'Xem và duyệt nhân viên đăng ký ca còn trống.'},
  {key:'leave_manage',label:'Nghỉ phép & yêu cầu nhân viên',description:'Xem, duyệt nghỉ phép và yêu cầu đi trễ/đổi ca.'},
- {key:'employee_basic',label:'Hồ sơ cơ bản nhân viên',description:'Xem hồ sơ cơ bản và cập nhật họ tên/số điện thoại; không xem lương hoặc đổi vai trò.'},
+ {key:'employee_basic',label:'Hồ sơ cơ bản nhân viên',description:'Xem danh sách và hồ sơ cơ bản của nhân viên cùng chi nhánh; không chỉnh sửa, không xem lương. Muốn sửa hồ sơ cần quyền “Sửa hồ sơ nhân viên”.'},
  {key:'employee_create',label:'Mời/tạo tài khoản nhân viên',description:'Cho phép tạo tài khoản nhân viên mới; không cấp quyền đổi vai trò hoặc đơn giá lương.'},
  {key:'audit_view',label:'Xem nhật ký thao tác',description:'Đọc nhật ký hoạt động của cửa hàng; không thể sửa hoặc xóa nhật ký.'},
  {key:'payroll_view',label:'Xem và xuất bảng lương',description:'Chỉ xem kỳ lương đã có và xuất Excel; không được tạo/tính kỳ, sửa khoản lương hoặc chốt/trả lương.'},
@@ -4164,7 +4166,7 @@ async function transferEmployeeBranch(){
   const updated=window.__employeeRows?.get(employeeId);if(updated)openEmployeeModal(updated);
  }catch(e){msg.innerHTML='<div class="notice warn">'+escapeHtml(e.message||String(e))+'</div>';btn.disabled=false;select.disabled=false;}
 }
-function openEmployeeModal(x){ensureEmployeePrivateFields();bindBankFields(false);el('editEmployeeId').value=x.id;el('editEmployeeCurrentRate').value=Number(x.hourly_rate||0);el('editEmployeeName').value=x.full_name||'';el('editEmployeePhone').value=x.phone||'';el('editEmployeeAddress').value=x.address||'';el('editEmployeeBankName').value=x.bankAccount?.bank_name||'';el('editEmployeeBankNumber').value=x.bankAccount?.account_number||'';el('editEmployeeBankHolder').value=normalizeAccountHolder(x.bankAccount?.account_holder||'');el('editEmployeePrivateFields').classList.toggle('hidden',profile?.role!=='owner');el('editEmployeeBankFields').dataset.hasSavedAccount=x.bankAccount?'1':'';el('editEmployeeBankFields').classList.toggle('hidden',profile?.role!=='owner');el('editEmployeeRole').value=x.role||'employee';el('editEmployeeStatus').value=x.employment_status||'active';el('editEmployeeRate').value=x.hourly_rate||0;el('editEmployeeRateEffective').value=localToday();const manager=profile?.role==='manager';el('editEmployeeRole').disabled=manager;el('editEmployeeStatus').disabled=manager&&!hasManagerPermission('employee_edit');el('editEmployeeRate').disabled=manager;const passwordBox=el('editEmployeePassword')?.closest('.password-box');if(passwordBox)passwordBox.classList.toggle('hidden',profile?.role!=='owner'||x.role!=='employee'||x.id===session?.user?.id);el('employeePasswordMsg').innerHTML='';el('employeeMsg').innerHTML='';el('employeeModal').classList.add('open');loadEmployeeTransferBranches(x.id)}
+function openEmployeeModal(x){ensureEmployeePrivateFields();bindBankFields(false);el('editEmployeeId').value=x.id;el('editEmployeeCurrentRate').value=Number(x.hourly_rate||0);el('editEmployeeName').value=x.full_name||'';el('editEmployeePhone').value=x.phone||'';el('editEmployeeAddress').value=x.address||'';el('editEmployeeBankName').value=x.bankAccount?.bank_name||'';el('editEmployeeBankNumber').value=x.bankAccount?.account_number||'';el('editEmployeeBankHolder').value=normalizeAccountHolder(x.bankAccount?.account_holder||'');el('editEmployeePrivateFields').classList.toggle('hidden',profile?.role!=='owner');el('editEmployeeBankFields').dataset.hasSavedAccount=x.bankAccount?'1':'';el('editEmployeeBankFields').classList.toggle('hidden',profile?.role!=='owner');el('editEmployeeRole').value=x.role||'employee';el('editEmployeeStatus').value=x.employment_status||'active';el('editEmployeeRate').value=x.hourly_rate||0;el('editEmployeeRateEffective').value=localToday();const manager=profile?.role==='manager';el('editEmployeeRole').disabled=manager;el('editEmployeeStatus').disabled=manager&&!hasManagerPermission('employee_edit');el('editEmployeeRate').disabled=manager;const passwordBox=el('editEmployeePassword')?.closest('.password-box');const canResetPassword=profile?.role==='owner'||(profile?.role==='manager'&&hasManagerPermission('employee_edit'));if(passwordBox)passwordBox.classList.toggle('hidden',!canResetPassword||x.role!=='employee'||x.id===session?.user?.id);el('employeePasswordMsg').innerHTML='';el('employeeMsg').innerHTML='';el('employeeModal').classList.add('open');loadEmployeeTransferBranches(x.id)}
 function closeEmployeeModal(){el('employeeModal').classList.remove('open')}
 function openCreateEmployee(){if(!profile||!['owner','manager'].includes(profile.role)||(profile.role==='manager'&&!hasManagerPermission('employee_create'))){toast('Owner chưa cấp quyền tạo tài khoản nhân viên.');return}el('newEmployeeName').value='';el('newEmployeeEmail').value='';el('newEmployeePhone').value='';el('newEmployeeRate').value=30000;el('createEmployeeMsg').innerHTML='';el('createEmployeeModal').classList.add('open')}
 function closeCreateEmployee(){el('createEmployeeModal').classList.remove('open')}
@@ -4243,7 +4245,7 @@ async function loadEmployees(){
  const statusLabel={active:'Đang làm',inactive:'Tạm nghỉ',invited:'Chưa kích hoạt',terminated:'Đã nghỉ'};
  const statusClass={active:'ok',inactive:'wait',invited:'wait',terminated:'bad'};
  const roleClass={owner:'warn',manager:'info',employee:''};
- const canEdit=['owner','manager'].includes(profile.role);
+ const canEditRow=x=>profile.role==='owner'||(profile.role==='manager'&&hasManagerPermission('employee_edit')&&x.role==='employee');
  target.innerHTML='<div class="emp-list">'+rows.map(x=>{
   const name=(x.full_name||'').trim()||'(Chưa đặt tên)';
   const initial=escapeHtml(name.slice(0,1).toUpperCase());
@@ -4255,13 +4257,14 @@ async function loadEmployees(){
     <div class="emp-meta"><span>✉ ${escapeHtml(x.email||'Chưa có email')}</span><span>☎ ${escapeHtml(x.phone||'Chưa có SĐT')}</span></div>
     ${canSeePay?`<div class="emp-meta"><span>💵 ${Number(x.hourly_rate||0).toLocaleString('vi-VN')}đ/giờ</span>${bank?`<span>🏦 ${escapeHtml(bank.bank_name||'Ngân hàng')} · ${escapeHtml(bank.account_number||'')}${bank.account_holder?' · '+escapeHtml(bank.account_holder):''}</span>`:'<span>🏦 Chưa có tài khoản ngân hàng</span>'}</div>`:''}
    </div>
-   ${canEdit?`<div class="emp-actions"><button type="button" class="btn light" onclick="openEmployeeModalById('${x.id}')">Sửa</button></div>`:''}
+   ${canEditRow(x)?`<div class="emp-actions"><button type="button" class="btn light" onclick="openEmployeeModalById('${x.id}')">Sửa</button></div>`:''}
   </article>`;
  }).join('')+'</div>'+bankWarning;
 }
 function openEmployeeModalById(id){const x=window.__employeeRows?.get(id);if(x)openEmployeeModal(x);else toast('Không tìm thấy hồ sơ nhân viên. Hãy tải lại danh sách.')}
 async function changeEmployeePassword(){
- if(!sb||!session||!profile||profile.role!=='owner'){alert('Chỉ Owner được đổi mật khẩu tài khoản nhân viên.');return}
+ const canResetPassword=profile?.role==='owner'||(profile?.role==='manager'&&hasManagerPermission('employee_edit'));
+ if(!sb||!session||!profile||!canResetPassword){alert('Bạn chưa được cấp quyền đổi mật khẩu tài khoản nhân viên.');return}
  const id=document.getElementById('editEmployeeId').value;
  const target=window.__employeeRows?.get(id);
  if(!target||target.role!=='employee'||id===session.user.id){alert('Chỉ được đặt lại mật khẩu tài khoản nhân viên, không áp dụng cho Owner, Manager hoặc tài khoản của chính bạn.');return}
@@ -4306,12 +4309,15 @@ async function changeEmployeePassword(){
   if(data?.error)throw new Error(data.error);
   msg.innerHTML='<div class="notice ok">Đã đổi mật khẩu thành công.</div>';
   document.getElementById('editEmployeePassword').value='';document.getElementById('editEmployeePassword2').value='';
- }catch(e){msg.innerHTML='<div class="notice warn">'+escapeHtml(e.message||String(e))+'</div>'}
+ }catch(e){const raw=String(e?.message||e||''),map={'FORBIDDEN_PERMISSION':'Bạn chưa được cấp quyền sửa hồ sơ nhân viên (cần quyền Sửa hồ sơ nhân viên).','FORBIDDEN_BRANCH_SCOPE':'Bạn chỉ được đổi mật khẩu cho nhân viên thuộc đúng chi nhánh của mình.','FORBIDDEN':'Bạn không có quyền đổi mật khẩu tài khoản này.','EMPLOYEE_NOT_FOUND':'Không tìm thấy tài khoản nhân viên.'};msg.innerHTML='<div class="notice warn">'+escapeHtml(map[raw]||raw)+'</div>'}
 }
 async function saveEmployee(){
  const id=document.getElementById('editEmployeeId').value;
  if(profile.role==='manager'){
    if(!hasManagerPermission('employee_edit')){toast('Bạn chưa được cấp quyền sửa hồ sơ nhân viên.');return}
+   // V84.50: Manager chỉ sửa hồ sơ nhân viên, không sửa tài khoản Manager khác.
+   const managerTarget=window.__employeeRows?.get(id);
+   if(managerTarget&&managerTarget.role!=='employee'){toast('Bạn chỉ được sửa hồ sơ nhân viên, không áp dụng cho tài khoản quản lý.');return}
    const name=document.getElementById('editEmployeeName').value.trim();
    if(!name){alert('Họ tên không được để trống.');return}
    const statusVal=document.getElementById('editEmployeeStatus').value;
@@ -4379,9 +4385,11 @@ function registrationWindowLabel(status,openAt,closeAt){const now=Date.now(),o=o
 async function loadRegistrationWindow(targetWeekStart=null){
  if(!['owner','manager'].includes(profile?.role))return;
  if(profile.role==='manager'&&!hasManagerPermission('schedule_manage'))return;
- // Manager chỉ xem cấu hình và trạng thái tuần; các nút thao tác thuộc Owner.
+ // V84.50: Manager co quyen schedule_manage duoc luu mau + mo dang ky thu cong
+ // (truoc day chi Owner; UI an nut nen Manager khong thao tac duoc).
  const actions=document.querySelector('#adminRegistrationSettings .registration-window-actions');
- if(actions)actions.classList.toggle('hidden',profile.role!=='owner');
+ const canManageRegistration=profile.role==='owner'||hasManagerPermission('schedule_manage');
+ if(actions)actions.classList.toggle('hidden',!canManageRegistration);
  const msg=el('registrationWindowMsg'),weekInput=el('registrationManualWeekStart');
  if(!msg)return;
  const currentWeek=mondayOfWeek(localToday());
@@ -4426,7 +4434,7 @@ async function loadRegistrationWindow(targetWeekStart=null){
  msg.innerHTML=`<div class="muted"><b>Lịch tự động:</b> ${escapeHtml(registrationDayName(data.open_weekday))} ${escapeHtml(String(data.open_time).slice(0,5))} → ${escapeHtml(registrationDayName(data.close_weekday))} ${escapeHtml(String(data.close_time).slice(0,5))} · <b>${escapeHtml(weekDisplayLabel.week)}</b></div><div class="muted ui-mt-4">${w?.open_at&&w?.close_at?'Cửa sổ tuần này: '+new Date(w.open_at).toLocaleString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh'})+' → '+new Date(w.close_at).toLocaleString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh'}):'Chưa tạo cửa sổ cho tuần đã chọn.'}</div><div class="notice ${w?.status==='open'&&openSlotCount===0?'warn':'info'} ui-mt-8">${escapeHtml(slotSummary)}</div><div class="muted ui-mt-4">Lịch mở tự động được xử lý nền mỗi phút theo giờ Việt Nam. Cần bật pg_cron trong Supabase và chạy migration tự động đăng ký ca đi kèm. Mở thủ công chỉ tác động tuần đã chọn; không đổi mẫu lặp.</div>`;
 }
 async function saveRegistrationWindow(){
- if(profile?.role!=='owner')return;
+ if(profile?.role!=='owner'&&!(profile?.role==='manager'&&hasManagerPermission('schedule_manage'))){toast('Bạn chưa được cấp quyền quản lý lịch.');return}
  const msg=el('registrationWindowMsg'),od=Number(el('registrationWindowOpenDay')?.value),cd=Number(el('registrationWindowCloseDay')?.value),ot=el('registrationWindowOpenTime')?.value,ct=el('registrationWindowCloseTime')?.value;
  if(!od||!cd||!ot||!ct){msg.innerHTML='<div class="notice warn">Vui lòng chọn đủ ngày và giờ mở/đóng.</div>';return}
  if(od===cd&&ot>=ct){msg.innerHTML='<div class="notice warn">Nếu cùng ngày, giờ đóng phải sau giờ mở.</div>';return}
@@ -4439,7 +4447,7 @@ async function saveRegistrationWindow(){
  msg.insertAdjacentHTML('beforeend',`<div class="notice ok ui-mt-8">Đã lưu lịch tự động: ${escapeHtml(registrationDayName(data.open_weekday))} ${escapeHtml(String(data.open_time).slice(0,5))} → ${escapeHtml(registrationDayName(data.close_weekday))} ${escapeHtml(String(data.close_time).slice(0,5))}. Thao tác mở thủ công không thay đổi lịch này.</div>`);
 }
 async function openRegistrationWindowNow(){
- if(profile?.role!=='owner')return;
+ if(profile?.role!=='owner'&&!(profile?.role==='manager'&&hasManagerPermission('schedule_manage'))){toast('Bạn chưa được cấp quyền quản lý lịch.');return}
  const input=el('registrationManualWeekStart'),raw=input?.value||'';
  if(!raw){el('registrationWindowMsg').innerHTML='<div class="notice warn">Chọn tuần cần mở thủ công.</div>';return}
  const week=normalizeMondayInput(raw);

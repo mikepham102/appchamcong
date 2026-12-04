@@ -16,10 +16,10 @@ Nguyên tắc: **mọi quyền phải chặn ở database** (RLS hoặc RPC), kh
 
 | # | Nhóm | Mã quyền | Manager | Nội dung |
 |---|---|---|---|---|
-| 1 | Nhân sự | `employee_basic` | ✅ | Xem danh sách NV, hồ sơ cơ bản, lịch sử công |
+| 1 | Nhân sự | `employee_basic` | ✅ | Xem danh sách NV, hồ sơ cơ bản, lịch sử công (**chỉ xem** — sửa hồ sơ cần `employee_edit`) |
 | 2 | Nhân sự | `employee_create` | ✅ | Tạo tài khoản NV + gửi email mời (**V84.33**) |
-| 3 | Nhân sự | `employee_edit` | ✅ | Sửa họ tên, SĐT, địa chỉ, trạng thái làm việc (**V84.34**) |
-| 4 | Lịch & ca | `schedule_manage` | ✅ | Mẫu ca, xếp ca, mở/đóng đăng ký ca |
+| 3 | Nhân sự | `employee_edit` | ✅ | Sửa họ tên, SĐT, địa chỉ, trạng thái làm việc + **đặt lại mật khẩu NV** (**V84.34**, mở rộng **V84.50**) |
+| 4 | Lịch & ca | `schedule_manage` | ✅ | Mẫu ca, mẫu lịch tuần, xếp ca, **lưu mẫu giờ đăng ký ca** và **mở đăng ký thủ công** (**V84.50**) |
 | 5 | Lịch & ca | `shift_registration` | ✅ | Duyệt/hủy đăng ký ca |
 | 6 | Chấm công | `attendance_process` | ✅ | Bổ sung công, xử lý quên check-out |
 | 7 | Chấm công | `device_manage` | ✅ | Duyệt/thu hồi thiết bị chấm công (**V84.34**) |

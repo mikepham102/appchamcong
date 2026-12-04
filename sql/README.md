@@ -18,9 +18,9 @@ Database đang chạy thật. Đọc `docs/DEPLOY.md` mục 5 trước khi chạ
 | 10 | `HongCha_HRM_V84.43_Manager_Penalty_Rules.sql` | Manager được cấu hình quy tắc phạt tự động (policy `payroll_penalty_rules_manager_manage`) |
 | 11 | `HongCha_HRM_V84.46_Shift_Conflict_Fix.sql` | Sửa lỗi "trùng ca" khi xếp người đã đăng ký: bỏ qua đăng ký chờ trong cùng ca + tự chốt đăng ký khi gán người |
 | 12 | `HongCha_HRM_V84.49_Manager_Device_Delete.sql` | Manager có `device_manage` được xóa thiết bị chấm công đã thu hồi/từ chối (giữ nguyên chặn xóa khi có lịch sử) |
-| 10 |  | Manager được cấu hình quy tắc phạt tự động (policy ) |
+| 13 | `HongCha_HRM_V84.50_Manager_Registration_Settings.sql` | Manager có `schedule_manage` được **lưu mẫu đăng ký ca** và **mở đăng ký thủ công** (trước đây 2 hàm chỉ cho Owner nên Manager bị FORBIDDEN dù Owner đã bật quyền) |
 
-Thứ tự 1→2→3→4 là thứ tự đã áp dụng theo thời gian (15/10 → 18/10). Cả 4 file đều **additive** và có `BEGIN/COMMIT` + block `preflight`.
+Thứ tự 1→13 là thứ tự đã áp dụng theo thời gian. Tất cả file đều **additive**, có `BEGIN/COMMIT` + block `preflight`.
 
 ## audits/ — chỉ đọc, an toàn để chạy bất cứ lúc nào
 
@@ -30,6 +30,7 @@ Thứ tự 1→2→3→4 là thứ tự đã áp dụng theo thời gian (15/10 
 - `HongCha_HRM_MultiBranch_Safety_Preflight_ReadOnly.sql` — đếm mức độ an toàn trước khi chạy migration đa chi nhánh.
 - `HongCha_HRM_Multi_Branch_Audit_ReadOnly.sql` — kiểm kê cột / enum / RLS / policy / hàm.
 - `HongCha_HRM_Multi_Branch_Audit_Details_ReadOnly.sql` — bản chi tiết (định nghĩa hàm, constraint, toàn bộ policy).
+- `HongCha_HRM_Manager_Permission_Gaps_ReadOnly.sql` — **khi Manager bị FORBIDDEN dù Owner đã bật quyền**: liệt kê hàm còn hard-code `role = 'owner'`, 12 khoá quyền đang bật, và quyền thực tế của từng Manager.
 
 Chỉ đọc catalog PostgreSQL. Không đọc dữ liệu nghiệp vụ, không sửa gì.
 
