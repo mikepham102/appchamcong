@@ -518,7 +518,7 @@ kèm cột `v8451_applied`.
 **Thay đổi frontend (`index.html`):**
 - `MANAGER_PERMISSION_DEFS` thêm `payroll_manage`; nút **“Bật tất cả 13 quyền”**; cập nhật khối mô tả trong *Quản trị → Quyền Manager*.
 - Tab **Hồ sơ chờ duyệt** mở cho Manager có `employee_edit` (trước chỉ Owner).
-- Hồ sơ nhân viên: ô địa chỉ / ngân hàng / CCCD và đơn giá giờ mở theo `employee_edit` / `payroll_manage`; Manager lưu đơn giá qua RPC `owner_set_employee_salary`.
+- Hồ sơ nhân viên: ô địa chỉ / ngân hàng / CCCD **và đơn giá giờ** mở theo `employee_edit`; Manager lưu đơn giá qua RPC `owner_set_employee_salary`.
 - Khu vực **Lương**: panel kỳ lương, tạo kỳ, tính lương, chốt/trả, xuất Excel, chi tiết theo ngày, chọn kỳ — thay `role==='owner'` bằng `hasManagerPermission('payroll_manage' | 'payroll_view')`.
 - Thanh bên: mục Lương hiện theo `payroll_view` **hoặc** `payroll_manage`.
 
