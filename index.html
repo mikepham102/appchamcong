@@ -3447,7 +3447,7 @@ async function loadMyEmployeeProfileChange(){
  if(!error){employeeProfilePendingRequest=data||null;showEmployeeProfileChangeStatus(data);syncProfileSaveState()}
 }
 async function loadEmployeeProfileChanges(){
- const box=el('employeeProfileChangesList');if(!box||profile?.role!=='owner')return;
+ const box=el('employeeProfileChangesList');if(!box||!hasManagerPermission('employee_edit'))return;
  box.innerHTML='<div class="empty">Đang tải yêu cầu…</div>';
  const {data,error}=await sb.from('employee_profile_change_requests').select('id,employee_id,store_id,full_name,phone,address,bank_name,account_number,account_holder,created_at').eq('status','pending').order('created_at',{ascending:true}).limit(100);
  if(error){box.innerHTML='<div class="notice warn">Không tải được. Hãy kiểm tra migration hồ sơ chờ duyệt trên Supabase.</div>';return}
@@ -3456,7 +3456,7 @@ async function loadEmployeeProfileChanges(){
  box.innerHTML=data.map(r=>{const person=byId.get(r.employee_id)||{};return '<article class="card ui-mt-10"><div class="row"><div><b>'+escapeHtml(person.full_name||'Nhân viên')+'</b><div class="muted">'+escapeHtml(person.phone||'')+'</div></div><span class="badge wait">Chờ duyệt</span></div><hr/><div class="muted"><b>Thông tin đề xuất</b><br/>Họ tên: '+escapeHtml(r.full_name)+'<br/>Điện thoại: '+escapeHtml(r.phone)+'<br/>Địa chỉ: '+escapeHtml(r.address)+(r.bank_name?'<br/>Ngân hàng: '+escapeHtml(r.bank_name)+' · '+escapeHtml(r.account_number)+' · '+escapeHtml(r.account_holder):'')+'</div><div class="row ui-mt-10"><button class="btn light" onclick="reviewEmployeeProfileChange(this.dataset.requestId,false)" data-request-id="'+escapeHtml(r.id)+'" type="button">Từ chối</button><button class="btn primary" onclick="reviewEmployeeProfileChange(this.dataset.requestId,true)" data-request-id="'+escapeHtml(r.id)+'" type="button">Duyệt cập nhật</button></div></article>'}).join('');
 }
 async function reviewEmployeeProfileChange(id,approve){
- if(profile?.role!=='owner')return;
+ if(!hasManagerPermission('employee_edit'))return;
  const note=approve?null:(prompt('Lý do từ chối (không bắt buộc):')||null);
  const {error}=await sb.rpc('owner_review_employee_profile_change',{p_request_id:id,p_approve:approve,p_note:note});
  if(error){toast('Không xử lý được yêu cầu: '+(error.message||'Kiểm tra migration.'));return}
@@ -3494,9 +3494,9 @@ function updateNavForRole(){
 function uiStateKey(){return session?.user?.id?UI_STATE_KEY+'_'+session.user.id:UI_STATE_KEY}
 function saveUiState(){if(!session?.user?.id)return;try{localStorage.setItem(uiStateKey(),JSON.stringify({currentView,currentAdminTab,activeStoreId,employeeSelectedDate,employeeDayWindowStart,mainScheduleDate,mainScheduleWindowStart,adminSelectedDate,adminDayWindowStart,adminAttendanceDate,adminAttendanceWindowStart,scrollY:window.scrollY||0,savedAt:Date.now()}))}catch(e){}}
 function readUiState(){try{const raw=localStorage.getItem(uiStateKey());return raw?JSON.parse(raw):null}catch(e){return null}}
-function restoreUiState(opts={}){const st=readUiState();if(!st){navigate('dashboard',{restore:true,deferLoad:!!opts.deferData});return}if(profile?.role==='employee'&&st.currentView==='admin')st.currentView='dashboard';if(isBranchAdmin()&&st.currentView==='salary'&&!hasManagerPermission('payroll_view'))st.currentView='dashboard';if(st.employeeSelectedDate)employeeSelectedDate=st.employeeSelectedDate;if(st.employeeDayWindowStart)employeeDayWindowStart=st.employeeDayWindowStart;if(isStaffAdmin()){mainScheduleDate=localToday();mainScheduleWindowStart=mondayOfWeek(mainScheduleDate)}else{if(st.mainScheduleDate)mainScheduleDate=st.mainScheduleDate;if(st.mainScheduleWindowStart)mainScheduleWindowStart=st.mainScheduleWindowStart}if(st.adminSelectedDate)adminSelectedDate=st.adminSelectedDate;if(st.adminDayWindowStart)adminDayWindowStart=st.adminDayWindowStart;if(st.adminAttendanceDate)adminAttendanceDate=st.adminAttendanceDate;if(st.adminAttendanceWindowStart)adminAttendanceWindowStart=st.adminAttendanceWindowStart;currentAdminTab=st.currentAdminTab||'employees';navigate(st.currentView||'dashboard',{restore:true,deferLoad:!!opts.deferData,scrollY:Number(st.scrollY||0)})}
+function restoreUiState(opts={}){const st=readUiState();if(!st){navigate('dashboard',{restore:true,deferLoad:!!opts.deferData});return}if(profile?.role==='employee'&&st.currentView==='admin')st.currentView='dashboard';if(isBranchAdmin()&&st.currentView==='salary'&&!hasManagerPermission('payroll_view')&&!hasManagerPermission('payroll_manage'))st.currentView='dashboard';if(st.employeeSelectedDate)employeeSelectedDate=st.employeeSelectedDate;if(st.employeeDayWindowStart)employeeDayWindowStart=st.employeeDayWindowStart;if(isStaffAdmin()){mainScheduleDate=localToday();mainScheduleWindowStart=mondayOfWeek(mainScheduleDate)}else{if(st.mainScheduleDate)mainScheduleDate=st.mainScheduleDate;if(st.mainScheduleWindowStart)mainScheduleWindowStart=st.mainScheduleWindowStart}if(st.adminSelectedDate)adminSelectedDate=st.adminSelectedDate;if(st.adminDayWindowStart)adminDayWindowStart=st.adminDayWindowStart;if(st.adminAttendanceDate)adminAttendanceDate=st.adminAttendanceDate;if(st.adminAttendanceWindowStart)adminAttendanceWindowStart=st.adminAttendanceWindowStart;currentAdminTab=st.currentAdminTab||'employees';navigate(st.currentView||'dashboard',{restore:true,deferLoad:!!opts.deferData,scrollY:Number(st.scrollY||0)})}
 function openAttendanceNav(){navigate('attendance')}
-function syncRoleContent(){const staff=isStaffAdmin(),isOwner=profile?.role==='owner',managerPayroll=isBranchAdmin()&&hasManagerPermission('payroll_view');document.querySelectorAll('.role-employee').forEach(x=>x.classList.toggle('ui-hidden',staff));document.querySelectorAll('.role-staff').forEach(x=>x.classList.toggle('ui-hidden',!staff));el('staffPayrollContent')?.classList.toggle('ui-hidden',!isOwner&&!managerPayroll);el('ownerPayrollMonthPanel')?.classList.toggle('ui-hidden',!isOwner&&!managerPayroll);el('ownerPayrollManagement')?.classList.toggle('ui-hidden',!isOwner);el('managerPayrollPanel')?.classList.add('ui-hidden');const aTitle=el('attendancePageTitle'),aSub=el('attendancePageSub'),sTitle=el('salaryPageTitle'),sSub=el('salaryPageSub');if(aTitle)aTitle.textContent=staff?'Chấm công nhân sự':'Chấm công';if(aSub)aSub.textContent=staff?'Xem lại chấm công theo ngày, ca và nhân viên.':'Trạng thái ca và thao tác chấm công của bạn.';if(sTitle)sTitle.textContent='Lương';if(sSub)sSub.textContent=isOwner?'Truy vấn lương theo tháng từ giờ công và các khoản liên quan; chỉ xem và xuất, không tạo kỳ lương.':managerPayroll?'Truy vấn lương theo tháng của chi nhánh; chỉ xem và xuất, không tạo kỳ lương.':'Xem lương theo tháng và chi tiết từng ngày của bạn.';const top=el('adminTopAction');if(top)top.classList.toggle('hidden',!staff);ensurePayrollWorkflowMarkup();ensureManagerPermissionMarkup();if(isBranchAdmin())syncManagerPermissionUI();syncBranchUI();}
+function syncRoleContent(){const staff=isStaffAdmin(),isOwner=profile?.role==='owner',managerPayroll=isBranchAdmin()&&hasManagerPermission('payroll_view');document.querySelectorAll('.role-employee').forEach(x=>x.classList.toggle('ui-hidden',staff));document.querySelectorAll('.role-staff').forEach(x=>x.classList.toggle('ui-hidden',!staff));el('staffPayrollContent')?.classList.toggle('ui-hidden',!isOwner&&!managerPayroll);el('ownerPayrollMonthPanel')?.classList.toggle('ui-hidden',!isOwner&&!managerPayroll);el('ownerPayrollManagement')?.classList.toggle('ui-hidden',!isOwner&&!hasManagerPermission('payroll_manage'));el('managerPayrollPanel')?.classList.add('ui-hidden');const aTitle=el('attendancePageTitle'),aSub=el('attendancePageSub'),sTitle=el('salaryPageTitle'),sSub=el('salaryPageSub');if(aTitle)aTitle.textContent=staff?'Chấm công nhân sự':'Chấm công';if(aSub)aSub.textContent=staff?'Xem lại chấm công theo ngày, ca và nhân viên.':'Trạng thái ca và thao tác chấm công của bạn.';if(sTitle)sTitle.textContent='Lương';if(sSub)sSub.textContent=isOwner?'Quản lý lương: tạo kỳ, tính lương, chốt, trả và xuất bảng lương.':managerPayroll?(hasManagerPermission('payroll_manage')?'Quản lý lương chi nhánh: tạo kỳ, tính lương, chốt, trả và xuất bảng lương.':'Truy vấn lương theo tháng của chi nhánh; chỉ xem và xuất, không tạo kỳ lương.'):'Xem lương theo tháng và chi tiết từng ngày của bạn.';const top=el('adminTopAction');if(top)top.classList.toggle('hidden',!staff);ensurePayrollWorkflowMarkup();ensureManagerPermissionMarkup();if(isBranchAdmin())syncManagerPermissionUI();syncBranchUI();}
 function openAdminHome(){
  const role=profile?.role;
  if(!isStaffAdmin())return;
@@ -3562,7 +3562,7 @@ function navigate(id,opts={}){
    if(p.role==='employee'){refreshAttendanceState();loadAttendanceHistory();syncDeviceUI();checkAttendanceEnvironment();}
    else{adminAttendanceDate=localToday();adminAttendanceWindowStart=mondayOfWeek(adminAttendanceDate);renderScheduleForKind('attendance');}
  }
- if(id==='salary'&&!opts.deferLoad){if(p.role==='owner'||(p.role==='manager'&&hasManagerPermission('payroll_view'))){loadOwnerPayrollMonth(initOwnerPayrollMonth())}else if(p.role==='employee')loadSalarySummary()}
+ if(id==='salary'&&!opts.deferLoad){if(p.role==='owner'||(p.role==='manager'&&(hasManagerPermission('payroll_view')||hasManagerPermission('payroll_manage')))){loadOwnerPayrollMonth(initOwnerPayrollMonth())}else if(p.role==='employee')loadSalarySummary()}
  if(id==='admin'){
    closeAdminPane();
    document.querySelectorAll('#admin .admin-pane').forEach(x=>x.classList.remove('active'));
@@ -3969,7 +3969,8 @@ const MANAGER_PERMISSION_DEFS=[
  {key:'payroll_view',label:'Xem và xuất bảng lương',description:'Chỉ xem kỳ lương đã có và xuất Excel; không được tạo/tính kỳ, sửa khoản lương hoặc chốt/trả lương.'},
  {key:'employee_edit',label:'Sửa hồ sơ nhân viên',description:'Sửa họ tên, số điện thoại, địa chỉ và trạng thái làm việc của nhân viên cùng chi nhánh. Không sửa được lương, vai trò hay số tài khoản.'},
  {key:'device_manage',label:'Duyệt thiết bị chấm công',description:'Duyệt, từ chối hoặc thu hồi thiết bị chấm công của nhân viên trong chi nhánh.'},
- {key:'payroll_adjust',label:'Phiếu phạt / cộng / tạm ứng',description:'Tạo và duyệt phiếu phạt, phiếu cộng, phiếu tạm ứng. Không được tính hoặc chốt kỳ lương.'},
+ {key:'payroll_adjust',label:'Phiếu phạt / cộng / tạm ứng',description:'Tạo và duyệt phiếu phạt, phiếu cộng, phiếu tạm ứng của chi nhánh mình.'},
+ {key:'payroll_manage',label:'Tạo / tính / chốt kỳ lương',description:'Tạo kỳ lương, tính lương, sinh phiếu phạt kỳ, chốt và đánh dấu đã trả lương cho chi nhánh mình.'},
  {key:'branch_gps',label:'Vị trí & bán kính chi nhánh',description:'Sửa địa chỉ, tọa độ GPS và bán kính chấm công của chi nhánh mình. Không tạo/xóa chi nhánh.'}
 ];
 let managerPermissionMap={};
@@ -3979,7 +3980,8 @@ function managerPermissionForTab(tab){
  const keyByTab={leaves:'leave_manage',advances:'payroll_adjust',penalties:'payroll_adjust',bonuses:'payroll_adjust',templates:'schedule_manage',schedules:'schedule_manage',registrationSettings:'schedule_manage',audit:'audit_view',devices:'device_manage',store:'branch_gps'};
  if(tab==='employees')return hasManagerPermission('employee_basic')||hasManagerPermission('employee_create')||hasManagerPermission('employee_edit');
  if(tab==='registrations')return hasManagerPermission('leave_manage')||hasManagerPermission('shift_registration');
- if(['branches','managerPermissions','profileChanges'].includes(tab))return profile?.role==='owner';
+ if(['branches','managerPermissions'].includes(tab))return profile?.role==='owner';
+ if(tab==='profileChanges')return hasManagerPermission('employee_edit');
  const key=keyByTab[tab];
  return key?hasManagerPermission(key):false;
 }
@@ -3993,15 +3995,15 @@ function syncManagerPermissionUI(){
  const scheduleNav=document.querySelector('.nav[data-nav="schedule"]');
  attendanceNav?.classList.toggle('hidden',!hasManagerPermission('attendance_process'));
  scheduleNav?.classList.toggle('hidden',!hasManagerPermission('schedule_manage'));
- el('salaryNav')?.classList.toggle('hidden',!hasManagerPermission('payroll_view'));
- el('staffPayrollContent')?.classList.toggle('ui-hidden',!hasManagerPermission('payroll_view'));
+ el('salaryNav')?.classList.toggle('hidden',!hasManagerPermission('payroll_view')&&!hasManagerPermission('payroll_manage'));
+ el('staffPayrollContent')?.classList.toggle('ui-hidden',!hasManagerPermission('payroll_view')&&!hasManagerPermission('payroll_manage'));
  el('managerPayrollPanel')?.classList.add('ui-hidden');
- el('ownerPayrollMonthPanel')?.classList.toggle('ui-hidden',!hasManagerPermission('payroll_view'));
+ el('ownerPayrollMonthPanel')?.classList.toggle('ui-hidden',!hasManagerPermission('payroll_view')&&!hasManagerPermission('payroll_manage'));
  const create=document.querySelector('#adminEmployees .btn.primary');
  if(create)create.classList.toggle('hidden',!hasManagerPermission('employee_create'));
  if(currentView==='attendance'&&!hasManagerPermission('attendance_process'))navigate('dashboard');
  if(currentView==='schedule'&&!hasManagerPermission('schedule_manage'))navigate('dashboard');
- if(currentView==='salary'&&!hasManagerPermission('payroll_view'))navigate('dashboard');
+ if(currentView==='salary'&&!hasManagerPermission('payroll_view')&&!hasManagerPermission('payroll_manage'))navigate('dashboard');
  if(currentView==='admin'&&!managerPermissionForTab(currentAdminTab))closeAdminPane();
 }
 function ensureManagerPermissionMarkup(){
@@ -4009,7 +4011,7 @@ function ensureManagerPermissionMarkup(){
  const groups=document.querySelector('.admin-groups');
  if(groups&&!el('managerPermissionsAdminLink'))groups.insertAdjacentHTML('beforeend',`<details class="admin-group"><summary><span class="admin-group-chevron">⌄</span><span class="admin-group-summary"><b>Phân quyền</b><small>Chọn chức năng Manager được phép sử dụng.</small></span></summary><div class="admin-group-items"><button class="admin-group-item" id="managerPermissionsAdminLink" data-admin-tab="managerPermissions" onclick="adminTab('managerPermissions',this)" type="button"><span class="admin-group-item-copy"><b>Quyền Manager</b><small>Bật/tắt quyền theo cửa hàng</small></span><span class="admin-group-arrow">›</span></button></div></details>`);
  const content=el('adminContent');
- if(content&&!el('adminManagerPermissions'))content.insertAdjacentHTML('beforeend',`<div class="admin-pane" id="adminManagerPermissions"><div class="card"><div class="row"><div><b>Quyền chức năng Manager</b><div class="muted">Quyền chức năng áp dụng cho Manager tại chi nhánh đang chọn.</div></div><button class="btn light" onclick="loadManagerPermissions()" type="button">Tải lại</button></div><div class="stack ui-mt-10" id="managerPermissionList"><div class="muted">Đang tải quyền…</div></div><button class="btn primary ui-mt-10" id="saveManagerPermissionsButton" onclick="saveManagerPermissions()" type="button">Lưu quyền Manager</button><div class="ui-mt-9" id="managerPermissionsMsg"></div><div class="notice info ui-mt-10"><b>Owner-only:</b> tạo/tính/chỉnh sửa/chốt/trả bảng lương, đơn giá lương, cài đặt cửa hàng, quản lý chi nhánh và thiết bị. Manager chỉ được xem/xuất lương nếu bật quyền riêng.</div></div><div class="card ui-mt-10"><div class="row"><div><b>Chi nhánh được giao cho Manager</b><div class="muted">Mỗi Manager chỉ được chuyển đến các chi nhánh Owner giao. Quyền chức năng vẫn cài riêng cho từng chi nhánh.</div></div><button class="btn light" onclick="loadOwnerManagerBranches()" type="button">Tải lại</button></div><div class="stack ui-mt-10" id="managerBranchAssignments"><div class="muted">Đang tải danh sách Manager…</div></div><div class="ui-mt-9" id="managerBranchAssignmentsMsg"></div></div></div>`);
+ if(content&&!el('adminManagerPermissions'))content.insertAdjacentHTML('beforeend',`<div class="admin-pane" id="adminManagerPermissions"><div class="card"><div class="row"><div><b>Quyền chức năng Manager</b><div class="muted">Quyền chức năng áp dụng cho Manager tại chi nhánh đang chọn.</div></div><button class="btn light" onclick="loadManagerPermissions()" type="button">Tải lại</button></div><div class="stack ui-mt-10" id="managerPermissionList"><div class="muted">Đang tải quyền…</div></div><div class="row ui-mt-10" style="gap:8px;flex-wrap:wrap"><button class="btn light" id="enableAllManagerPermissionsButton" onclick="enableAllManagerPermissions()" type="button">Bật tất cả 13 quyền</button><button class="btn primary" id="saveManagerPermissionsButton" onclick="saveManagerPermissions()" type="button">Lưu quyền Manager</button></div><div class="ui-mt-9" id="managerPermissionsMsg"></div><div class="notice info ui-mt-10"><b>Mặc định:</b> chi nhánh mua phần mềm được <b>bật tất cả 13 quyền</b> cho Manager (kể cả tạo/tính/chốt/trả kỳ lương, đơn giá, STK, duyệt hồ sơ). <b>Chỉ chủ phần mềm (Owner)</b>: tạo/xoá chi nhánh, giao Manager vào chi nhánh, chuyển nhân viên giữa chi nhánh.</div></div><div class="card ui-mt-10"><div class="row"><div><b>Chi nhánh được giao cho Manager</b><div class="muted">Mỗi Manager chỉ được chuyển đến các chi nhánh Owner giao. Quyền chức năng vẫn cài riêng cho từng chi nhánh.</div></div><button class="btn light" onclick="loadOwnerManagerBranches()" type="button">Tải lại</button></div><div class="stack ui-mt-10" id="managerBranchAssignments"><div class="muted">Đang tải danh sách Manager…</div></div><div class="ui-mt-9" id="managerBranchAssignmentsMsg"></div></div></div>`);
 }
 async function loadCurrentManagerPermissions(){
  if(!isBranchAdmin()){managerPermissionMap={};return}
@@ -4076,6 +4078,15 @@ async function saveManagerBranchAssignments(managerId,button){
   el('managerBranchAssignmentsMsg').innerHTML='<div class="notice warn">Không lưu được phân công: '+escapeHtml(detail)+'</div>';
  }finally{setBusyButton(button,false,'Lưu chi nhánh')}
 }
+/* V84.52: bật tất cả 13 khoá quyền rồi lưu (mặc định của chi nhánh mua phần mềm). */
+function enableAllManagerPermissions(){
+ if(profile?.role!=='owner'){toast('Chỉ Owner được thay đổi quyền Manager.');return}
+ const boxes=[...document.querySelectorAll('[data-manager-permission]')];
+ if(!boxes.length){toast('Chưa tải được danh sách quyền. Hãy bấm Tải lại.');return}
+ boxes.forEach(b=>{b.checked=true});
+ const msg=el('managerPermissionsMsg');
+ if(msg)msg.innerHTML='<div class="notice info">Đã bật tất cả '+MANAGER_PERMISSION_DEFS.length+' quyền. Bấm “Lưu quyền Manager” để áp dụng.</div>';
+}
 async function saveManagerPermissions(){
  if(profile?.role!=='owner'){toast('Chỉ Owner được thay đổi quyền Manager.');return}
  const button=el('saveManagerPermissionsButton'),msg=el('managerPermissionsMsg');
@@ -4103,7 +4114,7 @@ function adminPaneLoading(task){
   if(c)c.classList.add('is-loading');
   return Promise.resolve().then(task).catch(()=>{}).finally(()=>setTimeout(()=>{if(c)c.classList.remove('is-loading')},120));
 }
-function adminTab(tab,btn,opts={}){if(tab==='profileChanges'&&profile?.role!=='owner'){toast('Chỉ Owner được duyệt thay đổi hồ sơ nhân viên.');return}if(tab==='managerPermissions'&&profile?.role!=='owner'){toast('Chỉ Owner được cấu hình quyền Manager.');return}if(tab==='attendance'){if(profile?.role==='manager'&&!hasManagerPermission('attendance_process')){toast('Owner chưa cấp quyền xem chấm công.');return}closeAdminPane();navigate('attendance');return}if(tab==='payroll'){if(profile?.role!=='owner'){toast('Khu vực tổng hợp lương chỉ dành cho Owner.');return}closeAdminPane();navigate('salary');return}if(profile?.role==='manager'&&!managerPermissionForTab(tab)){toast('Owner chưa cấp quyền sử dụng chức năng này.');return}if(tab==='bonuses')ensureBonusManagementMarkup();currentAdminTab=tab;document.querySelectorAll('.admin-pane').forEach(x=>x.classList.remove('active'));document.querySelectorAll('#admin .admin-group-item').forEach(x=>x.classList.remove('active'));const pane=el('admin'+tab.charAt(0).toUpperCase()+tab.slice(1));if(pane)pane.classList.add('active');if(tab==='penalties'){ensurePayrollWorkflowMarkup();adminPaneLoading(()=>Promise.all([loadPayrollPenaltyRules(),loadOwnerPenaltyManagement()]))}if(tab==='advances'){ensurePayrollWorkflowMarkup();adminPaneLoading(()=>loadManagerAdvanceRequests())}const adminContent=el('adminContent'),back=el('adminSheetBackdrop');const meta=adminTabMeta[tab]||[tab,''];const title=el('adminSheetTitle'),sub=el('adminSheetSub');if(title)title.textContent=meta[0];if(sub)sub.textContent=meta[1];if(adminContent){adminContent.classList.add('open');document.body.classList.add('admin-sheet-open');if(back)back.classList.add('open')}if(btn){btn.classList.add('active');const group=btn.closest('details');if(group)group.open=true}
+function adminTab(tab,btn,opts={}){if(tab==='profileChanges'&&!hasManagerPermission('employee_edit')){toast('Bạn chưa được cấp quyền duyệt thay đổi hồ sơ nhân viên.');return}if(tab==='managerPermissions'&&profile?.role!=='owner'){toast('Chỉ Owner được cấu hình quyền Manager.');return}if(tab==='attendance'){if(profile?.role==='manager'&&!hasManagerPermission('attendance_process')){toast('Owner chưa cấp quyền xem chấm công.');return}closeAdminPane();navigate('attendance');return}if(tab==='payroll'){if(!hasManagerPermission('payroll_view')&&!hasManagerPermission('payroll_manage')){toast('Bạn chưa được cấp quyền xem lương.');return}closeAdminPane();navigate('salary');return}if(profile?.role==='manager'&&!managerPermissionForTab(tab)){toast('Owner chưa cấp quyền sử dụng chức năng này.');return}if(tab==='bonuses')ensureBonusManagementMarkup();currentAdminTab=tab;document.querySelectorAll('.admin-pane').forEach(x=>x.classList.remove('active'));document.querySelectorAll('#admin .admin-group-item').forEach(x=>x.classList.remove('active'));const pane=el('admin'+tab.charAt(0).toUpperCase()+tab.slice(1));if(pane)pane.classList.add('active');if(tab==='penalties'){ensurePayrollWorkflowMarkup();adminPaneLoading(()=>Promise.all([loadPayrollPenaltyRules(),loadOwnerPenaltyManagement()]))}if(tab==='advances'){ensurePayrollWorkflowMarkup();adminPaneLoading(()=>loadManagerAdvanceRequests())}const adminContent=el('adminContent'),back=el('adminSheetBackdrop');const meta=adminTabMeta[tab]||[tab,''];const title=el('adminSheetTitle'),sub=el('adminSheetSub');if(title)title.textContent=meta[0];if(sub)sub.textContent=meta[1];if(adminContent){adminContent.classList.add('open');document.body.classList.add('admin-sheet-open');if(back)back.classList.add('open')}if(btn){btn.classList.add('active');const group=btn.closest('details');if(group)group.open=true}
  if(tab==='registrationSettings'||!adminTabLoaded[tab]||opts.forceLoad){adminTabLoaded[tab]=true;if(tab!=='penalties'&&tab!=='advances')adminContent?.classList.add('is-loading');const done=()=>setTimeout(()=>el('adminContent')?.classList.remove('is-loading'),120);if(tab==='branches')Promise.resolve(loadBranches()).finally(done);if(tab==='employees')Promise.resolve(loadEmployees()).finally(done);if(tab==='templates')Promise.resolve(loadTemplates()).finally(done);if(tab==='schedules')Promise.resolve(loadWeeklyPlan()).finally(done);if(tab==='registrationSettings')Promise.resolve(loadRegistrationWindow()).finally(done);if(tab==='registrations')Promise.all([loadRegistrations(),loadScheduleRequests()]).finally(done);if(tab==='leaves')Promise.resolve(loadLeaves()).finally(done);if(tab==='devices')Promise.resolve(loadDevices()).finally(done);if(tab==='profileChanges')Promise.resolve(loadEmployeeProfileChanges()).finally(done);if(tab==='store')Promise.resolve(loadStore()).finally(done);if(tab==='audit')Promise.resolve(loadAudit()).finally(done);if(tab==='bonuses')Promise.resolve(loadBonusManagement()).finally(done);if(tab==='managerPermissions')Promise.resolve(loadManagerPermissions()).finally(done)}
  if(!opts.skipPersist)saveUiState()}
 function ensureEmployeePrivateFields(){
@@ -4166,7 +4177,7 @@ async function transferEmployeeBranch(){
   const updated=window.__employeeRows?.get(employeeId);if(updated)openEmployeeModal(updated);
  }catch(e){msg.innerHTML='<div class="notice warn">'+escapeHtml(e.message||String(e))+'</div>';btn.disabled=false;select.disabled=false;}
 }
-function openEmployeeModal(x){ensureEmployeePrivateFields();bindBankFields(false);el('editEmployeeId').value=x.id;el('editEmployeeCurrentRate').value=Number(x.hourly_rate||0);el('editEmployeeName').value=x.full_name||'';el('editEmployeePhone').value=x.phone||'';el('editEmployeeAddress').value=x.address||'';el('editEmployeeBankName').value=x.bankAccount?.bank_name||'';el('editEmployeeBankNumber').value=x.bankAccount?.account_number||'';el('editEmployeeBankHolder').value=normalizeAccountHolder(x.bankAccount?.account_holder||'');el('editEmployeePrivateFields').classList.toggle('hidden',profile?.role!=='owner');el('editEmployeeBankFields').dataset.hasSavedAccount=x.bankAccount?'1':'';el('editEmployeeBankFields').classList.toggle('hidden',profile?.role!=='owner');el('editEmployeeRole').value=x.role||'employee';el('editEmployeeStatus').value=x.employment_status||'active';el('editEmployeeRate').value=x.hourly_rate||0;el('editEmployeeRateEffective').value=localToday();const manager=profile?.role==='manager';el('editEmployeeRole').disabled=manager;el('editEmployeeStatus').disabled=manager&&!hasManagerPermission('employee_edit');el('editEmployeeRate').disabled=manager;const passwordBox=el('editEmployeePassword')?.closest('.password-box');const canResetPassword=profile?.role==='owner'||(profile?.role==='manager'&&hasManagerPermission('employee_edit'));if(passwordBox)passwordBox.classList.toggle('hidden',!canResetPassword||x.role!=='employee'||x.id===session?.user?.id);el('employeePasswordMsg').innerHTML='';el('employeeMsg').innerHTML='';el('employeeModal').classList.add('open');loadEmployeeTransferBranches(x.id)}
+function openEmployeeModal(x){ensureEmployeePrivateFields();bindBankFields(false);el('editEmployeeId').value=x.id;el('editEmployeeCurrentRate').value=Number(x.hourly_rate||0);el('editEmployeeName').value=x.full_name||'';el('editEmployeePhone').value=x.phone||'';el('editEmployeeAddress').value=x.address||'';el('editEmployeeBankName').value=x.bankAccount?.bank_name||'';el('editEmployeeBankNumber').value=x.bankAccount?.account_number||'';el('editEmployeeBankHolder').value=normalizeAccountHolder(x.bankAccount?.account_holder||'');el('editEmployeePrivateFields').classList.toggle('hidden',!hasManagerPermission('employee_edit'));el('editEmployeeBankFields').dataset.hasSavedAccount=x.bankAccount?'1':'';el('editEmployeeBankFields').classList.toggle('hidden',!hasManagerPermission('employee_edit'));el('editEmployeeRole').value=x.role||'employee';el('editEmployeeStatus').value=x.employment_status||'active';el('editEmployeeRate').value=x.hourly_rate||0;el('editEmployeeRateEffective').value=localToday();const manager=profile?.role==='manager';el('editEmployeeRole').disabled=manager;el('editEmployeeStatus').disabled=manager&&!hasManagerPermission('employee_edit');el('editEmployeeRate').disabled=manager&&!hasManagerPermission('payroll_manage');const passwordBox=el('editEmployeePassword')?.closest('.password-box');const canResetPassword=profile?.role==='owner'||(profile?.role==='manager'&&hasManagerPermission('employee_edit'));if(passwordBox)passwordBox.classList.toggle('hidden',!canResetPassword||x.role!=='employee'||x.id===session?.user?.id);el('employeePasswordMsg').innerHTML='';el('employeeMsg').innerHTML='';el('employeeModal').classList.add('open');loadEmployeeTransferBranches(x.id)}
 function closeEmployeeModal(){el('employeeModal').classList.remove('open')}
 function openCreateEmployee(){if(!profile||!['owner','manager'].includes(profile.role)||(profile.role==='manager'&&!hasManagerPermission('employee_create'))){toast('Owner chưa cấp quyền tạo tài khoản nhân viên.');return}el('newEmployeeName').value='';el('newEmployeeEmail').value='';el('newEmployeePhone').value='';el('newEmployeeRate').value=30000;el('createEmployeeMsg').innerHTML='';el('createEmployeeModal').classList.add('open')}
 function closeCreateEmployee(){el('createEmployeeModal').classList.remove('open')}
@@ -4330,6 +4341,16 @@ async function saveEmployee(){
      p_employment_status:(['active','inactive','terminated'].includes(statusVal)?statusVal:null)
    });
    const errMap={'MANAGER_PERMISSION_DENIED':'Bạn chưa được cấp quyền sửa hồ sơ nhân viên.','FORBIDDEN':'Bạn không có quyền sửa nhân viên này.','THIEU_HO_TEN':'Họ tên không được để trống.','TRANG_THAI_KHONG_HOP_LE':'Trạng thái làm việc không hợp lệ.','STORE_NOT_FOUND':'Tài khoản của bạn chưa được gắn với chi nhánh.'};
+   // V84.52: Manager có quyền payroll_manage được đổi đơn giá/giờ (chỉ áp dụng từ hôm nay).
+   if(!error&&hasManagerPermission('payroll_manage')){
+     const curRate=Number(document.getElementById('editEmployeeCurrentRate').value||0);
+     const newRate=Number(document.getElementById('editEmployeeRate').value||0);
+     if(newRate!==curRate&&newRate>=0){
+       const effDate=document.getElementById('editEmployeeRateEffective').value||localToday();
+       const {error:rateError}=await sb.rpc('owner_set_employee_salary',{p_employee_id:id,p_hourly_rate:newRate,p_effective_date:effDate});
+       if(rateError){document.getElementById('employeeMsg').innerHTML=`<div class="notice warn">Đã lưu hồ sơ nhưng không đổi được đơn giá: ${escapeHtml(rateError.message||'')}</div>`;await loadEmployees();return}
+     }
+   }
    document.getElementById('employeeMsg').innerHTML=error?`<div class="notice warn">${escapeHtml(errMap[String(error.message||'')]||'Không lưu được hồ sơ nhân viên. Vui lòng thử lại.')}</div>`:'<div class="notice ok">Đã lưu thông tin nhân viên.</div>';
    if(!error){closeEmployeeModal();await loadEmployees();}
    return;
@@ -5233,7 +5254,7 @@ async function loadCurrentViewData(){
   }else if(view==='attendance'){
     adminAttendanceDate=adminAttendanceDate||localToday();adminAttendanceWindowStart=adminAttendanceWindowStart||mondayOfWeek(adminAttendanceDate);renderScheduleForKind('attendance');
   }else if(view==='salary'){
-    if(role==='owner'||(role==='manager'&&hasManagerPermission('payroll_view')))await loadOwnerPayrollMonth(initOwnerPayrollMonth());
+    if(role==='owner'||(role==='manager'&&(hasManagerPermission('payroll_view')||hasManagerPermission('payroll_manage'))))await loadOwnerPayrollMonth(initOwnerPayrollMonth());
   }
 }
 
@@ -6157,7 +6178,7 @@ async function reviewPayrollAdvance(id,action){
  if(error){toast(error.message||'Không thể xử lý phiếu tạm ứng.');return}
  toast(action==='approve'?(data?.queued_for_next_open_period?'Đã duyệt phiếu; khoản tạm ứng đang chờ kỳ lương mở kế tiếp.':'Đã duyệt phiếu và xếp vào kỳ lương gần nhất đang mở.'):'Đã từ chối phiếu tạm ứng.');
  await loadManagerAdvanceRequests(true);
- if(profile?.role==='owner'&&payrollSelectedId)await selectPayrollPeriod(payrollSelectedId);
+ if(hasManagerPermission('payroll_view')&&payrollSelectedId)await selectPayrollPeriod(payrollSelectedId);
 }
 function syncPayrollPenaltyRuleForm(){
  const type=el('payrollRuleType')?.value,threshold=el('payrollRuleThresholdLabel'),input=el('payrollRuleThreshold'),mode=el('payrollRuleAmountMode');
@@ -6226,7 +6247,7 @@ async function loadOwnerPenaltyManagement(loadMore=false,forceRefresh=false){
   if(rulePanel)rulePanel.classList.toggle('ui-hidden',!canManageRules);
   // Tạo phiếu phạt tự động gắn với kỳ lương do Owner tính — chỉ Owner.
   const genBtn=el('generateAutoPenaltyBtn');
-  if(genBtn)genBtn.classList.toggle('ui-hidden',profile?.role!=='owner');
+  if(genBtn)genBtn.classList.toggle('ui-hidden',!hasManagerPermission('payroll_adjust'));
   const summary=el('penaltySummary');
   if(summary)summary.innerHTML=`<div class="payroll-kpi"><b>${penaltyHistoryRows.length}</b><span>PHIẾU ĐANG HIỂN THỊ</span></div><div class="payroll-kpi"><b>${penaltyHistoryRows.filter(x=>x.status==='pending').length}</b><span>CHỜ DUYỆT</span></div><div class="payroll-kpi"><b>${penaltyHistoryRows.filter(x=>x.status==='approved').reduce((n,x)=>n+Number(x.amount||0),0).toLocaleString('vi-VN')}đ</b><span>TỔNG ĐÃ DUYỆT TRONG DANH SÁCH</span></div>`;
   pendingList.innerHTML=penaltyHistoryRows.length?penaltyHistoryRows.map(x=>{
@@ -6296,7 +6317,7 @@ async function preparePayrollCalculation(periodId){
  return Number(data||0);
 }
 async function generateAutomaticPenaltiesFromManagement(){
- if(profile?.role!=='owner'){toast('Chỉ Owner mới có thể tạo phiếu phạt tự động.');return}
+ if(!hasManagerPermission('payroll_adjust')){toast('Bạn chưa được cấp quyền tạo phiếu phạt tự động.');return}
  const periodId=el('ownerPenaltyAutoPeriod')?.value,msg=el('generateAutoPenaltyMsg'),btn=el('generateAutoPenaltyBtn');
  if(!periodId){msg.innerHTML='<div class="notice warn">Chọn một kỳ lương tháng đang mở trước khi rà soát.</div>';return}
  const periodLabel=el('ownerPenaltyAutoPeriod')?.selectedOptions?.[0]?.textContent||'kỳ đã chọn';
@@ -6324,7 +6345,7 @@ function initOwnerPayrollMonth(){
  return input?.value||localToday().slice(0,7);
 }
 function prepareOwnerPayrollMonth(){
- if(profile?.role!=='owner')return;
+ if(!hasManagerPermission('payroll_view')&&!hasManagerPermission('payroll_manage'))return;
  const month=initOwnerPayrollMonth(),range=salaryMonthDate(month);
  if(!range)return;
  el('payrollPeriodName').value='Lương tháng '+month.slice(5,7)+'/'+month.slice(0,4);
@@ -6350,7 +6371,7 @@ function exportOwnerMonthlyPayroll(){
  const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='HongCha_BaoCaoLuong_'+report.month+'.xlsx';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1500);toast('Đã xuất file Excel báo cáo tháng.');
 }
 async function loadOwnerPayrollMonth(month){
- const canViewPayroll=profile?.role==='owner'||(profile?.role==='manager'&&hasManagerPermission('payroll_view'));
+ const canViewPayroll=profile?.role==='owner'||(profile?.role==='manager'&&(hasManagerPermission('payroll_view')||hasManagerPermission('payroll_manage')));
  if(!canViewPayroll||!sb)return;
  const range=salaryMonthDate(month),target=el('ownerPayrollMonthResult'),token=++ownerPayrollMonthLoadToken;
  if(!range||!target)return;
@@ -6414,7 +6435,7 @@ async function loadOwnerPayrollMonth(month){
  target.innerHTML=`<div class="notice info"><b>Báo cáo truy vấn · chỉ đọc.</b> Tháng ${escapeHtml(month)} được tổng hợp trực tiếp từ giờ công đã checkout và các khoản cộng/trừ đã duyệt theo ngày áp dụng. Không tạo kỳ lương, không chốt lương, không phát sinh phiếu. Các khoản thưởng tự động chỉ hiện khi đã được ghi nhận thành phiếu.</div><div class="payroll-kpis"><div class="payroll-kpi"><b>${money(totalAmount)}</b><span>TỔNG LƯƠNG DỰ KIẾN SAU CỘNG/TRỪ</span></div><div class="payroll-kpi"><b>${hours(totalMinutes)}</b><span>TỔNG GIỜ CÔNG</span></div><div class="payroll-kpi"><b>${totalShifts}</b><span>SỐ CA ĐÃ CHECKOUT</span></div></div><details class="detail-card payroll-collapsible"><summary><b>Bảng lương dự kiến theo nhân viên</b><span>Mở danh sách nhân viên</span></summary><div class="stack ui-mt-10">${rows.length?rows.map(x=>`<div class="payroll-run"><div><div class="name">${escapeHtml(x.name)}</div><div class="meta">${x.shifts} ca · ${hours(x.minutes)} · ${money(x.rate)}/giờ<br>Lương công ${money(x.gross)} · Thưởng +${money(x.bonus)} · Phạt −${money(x.penalty)} · Ứng −${money(x.advance)}</div></div><div class="amount">${money(x.amount)}<small>DỰ KIẾN</small></div></div>`).join(''):'<div class="empty">Chưa có nhân viên trong cửa hàng.</div>'}</div></details><details class="detail-card payroll-collapsible"><summary><b>Tiền công theo ngày</b><span>Mở chi tiết theo ngày</span></summary><div class="stack ui-mt-10">${days.length?days.map(([date,x])=>{const b=Number(x.bonus||0),pn=Number(x.penalty||0),net=Number(x.amount||0)+b-pn;const extra=[];if(b)extra.push(`<small style="color:var(--success)">+ Thưởng ${money(b)}</small>`);if(pn)extra.push(`<small style="color:var(--danger)">− Phạt ${money(pn)}</small>`);return `<div class="detail-row"><span>${escapeHtml(payrollDateLabel(date))}<br>${x.shifts} ca · ${hours(x.minutes)}${extra.length?'<br>'+extra.join(' · '):''}</span><b>${money(net)}${extra.length?`<small>công ${money(x.amount)}</small>`:''}</b></div>`}).join(''):'<div class="empty">Tháng này chưa có ca đã checkout.</div>'}</div></details><div class="detail-card"><b>Các khoản điều chỉnh đã duyệt</b><div class="stack ui-mt-10">${adjustmentRows.length?adjustmentRows.map(x=>`<div class="detail-row"><span>${escapeHtml(x.employee_name)}<br>${escapeHtml(adjLabel[x.adjustment_type]||x.adjustment_type)} · ${escapeHtml(x.reason||'Không có lý do')}<br><small>${escapeHtml(x.effective_date||'')}</small></span><b>${x.adjustment_type==='bonus'?'+':'−'}${money(x.amount)}</b></div>`).join(''):'<div class="empty">Không có khoản thưởng, phạt hoặc tạm ứng đã duyệt được ghi nhận trong tháng này.</div>'}</div></div><button class="btn primary ui-w-full" type="button" onclick="exportOwnerMonthlyPayroll()">↧ Xuất báo cáo tháng (Excel)</button><div class="muted ui-mt-4">Tệp Excel chứa tổng quan, bảng nhân viên, tiền công theo ngày và khoản điều chỉnh. Mỗi lần đổi tháng, dữ liệu được truy vấn lại; không cần tạo/lưu kỳ lương.</div>`;
 }
 async function createPayrollPeriod(){
- if(profile?.role!=='owner'){toast('Chỉ Owner được quản lý kỳ lương.');return}
+ if(!hasManagerPermission('payroll_manage')){toast('Bạn chưa được cấp quyền quản lý kỳ lương.');return}
  initPayrollDates();
  const name=el('payrollPeriodName').value.trim(),a=el('payrollStart').value,b=el('payrollEnd').value;
  if(!name||!a||!b){el('payrollMsg').innerHTML='<div class="notice warn">Vui lòng nhập đủ tên kỳ và khoảng ngày.</div>';return}
@@ -6468,7 +6489,7 @@ async function loadManagerPayrollPeriods(){
  target.innerHTML=data?.length?data.map(p=>`<div class="item manager-payroll-period"><div><b>${escapeHtml(p.period_name||'Kỳ lương')}</b><span class="muted">${escapeHtml(p.start_date)} → ${escapeHtml(p.end_date)}</span></div><div class="manager-payroll-period-actions"><span class="badge ${p.status==='paid'?'ok':p.status==='locked'?'info':p.status==='review'?'wait':'info'}">${escapeHtml(({draft:'Nháp',review:'Đang kiểm tra',locked:'Đã chốt',paid:'Đã trả'}[p.status]||p.status))}</span><button type="button" class="btn light" onclick="openPayrollReport('${p.id}')">Xem &amp; xuất</button></div></div>`).join(''):'<div class="empty">Chưa có kỳ lương đã lưu cho cửa hàng này.</div>';
 }
 async function loadPayroll(){
- if(!el('payrollPeriods')||profile?.role!=='owner')return;ensurePayrollWorkflowMarkup();await Promise.all([loadPayrollPenaltyRules(),loadOwnerPenaltyManagement()]);initPayrollDates();const {data,error}=await sb.from('payroll_periods').select('id,period_name,start_date,end_date,status,locked_at,paid_at,note,created_at').eq('store_id',getActiveStoreId()).order('start_date',{ascending:false}).limit(24);if(error){el('payrollPeriods').innerHTML='<div class="notice warn">Không tải được kỳ lương.</div>';return}if(!data?.length){el('payrollPeriods').innerHTML='<div class="empty">Chưa có kỳ lương. Tạo kỳ đầu tiên ở phía trên.</div>';el('payrollSelected').style.display='none';return}el('payrollPeriods').innerHTML=data.map(x=>{const cls=x.status==='paid'?'ok':x.status==='locked'?'info':x.status==='review'?'wait':'info';return `<button type="button" class="item" style="text-align:left;width:100%;cursor:pointer" onclick="selectPayrollPeriod('${x.id}')"><div class="row"><div><b>${escapeHtml(x.period_name)}</b><div class="muted">${x.start_date} → ${x.end_date}</div></div><span class="badge ${cls}">${({draft:'Nháp',review:'Đang kiểm tra',locked:'Đã chốt',paid:'Đã trả'}[x.status]||x.status)}</span></div></button>`}).join('');if(payrollSelectedId&&data.some(x=>x.id===payrollSelectedId))await selectPayrollPeriod(payrollSelectedId);else await selectPayrollPeriod(data[0].id)}
+ if(!el('payrollPeriods')||(!hasManagerPermission('payroll_view')&&!hasManagerPermission('payroll_manage')))return;ensurePayrollWorkflowMarkup();await Promise.all([loadPayrollPenaltyRules(),loadOwnerPenaltyManagement()]);initPayrollDates();const {data,error}=await sb.from('payroll_periods').select('id,period_name,start_date,end_date,status,locked_at,paid_at,note,created_at').eq('store_id',getActiveStoreId()).order('start_date',{ascending:false}).limit(24);if(error){el('payrollPeriods').innerHTML='<div class="notice warn">Không tải được kỳ lương.</div>';return}if(!data?.length){el('payrollPeriods').innerHTML='<div class="empty">Chưa có kỳ lương. Tạo kỳ đầu tiên ở phía trên.</div>';el('payrollSelected').style.display='none';return}el('payrollPeriods').innerHTML=data.map(x=>{const cls=x.status==='paid'?'ok':x.status==='locked'?'info':x.status==='review'?'wait':'info';return `<button type="button" class="item" style="text-align:left;width:100%;cursor:pointer" onclick="selectPayrollPeriod('${x.id}')"><div class="row"><div><b>${escapeHtml(x.period_name)}</b><div class="muted">${x.start_date} → ${x.end_date}</div></div><span class="badge ${cls}">${({draft:'Nháp',review:'Đang kiểm tra',locked:'Đã chốt',paid:'Đã trả'}[x.status]||x.status)}</span></div></button>`}).join('');if(payrollSelectedId&&data.some(x=>x.id===payrollSelectedId))await selectPayrollPeriod(payrollSelectedId);else await selectPayrollPeriod(data[0].id)}
 async function selectPayrollPeriod(id){payrollSelectedId=id;const {data:p,error}=await sb.from('payroll_periods').select('id,period_name,start_date,end_date,status,note').eq('id',id).eq('store_id',getActiveStoreId()).single();if(error||!p)return;el('payrollSelected').style.display='block';const statusBtns=p.status==='draft'?`<button type="button" class="btn light" onclick="setPayrollStatus('${p.id}','review')">Đưa kiểm tra</button>`:p.status==='review'?`<button type="button" class="btn light" onclick="setPayrollStatus('${p.id}','locked')">Chốt lương</button>`:p.status==='locked'?`<button type="button" class="btn green" onclick="setPayrollStatus('${p.id}','paid')">Đánh dấu đã trả</button>`:'';el('payrollSelectedHead').innerHTML=`<div class="row"><div><b>${escapeHtml(p.period_name)}</b><div class="muted">${p.start_date} → ${p.end_date} · ${({draft:'Nháp',review:'Đang kiểm tra',locked:'Đã chốt',paid:'Đã trả'}[p.status]||p.status)}</div></div><div class="admin-actions" style="margin-top:0"><button type="button" class="btn primary" ${['locked','paid'].includes(p.status)?'disabled':''} onclick="calculatePayroll('${p.id}')">Tính lương</button>${statusBtns}</div></div>`;await loadPayrollRuns(p)}
 async function calculatePayroll(id){try{const generated=await preparePayrollCalculation(id);const {error}=await sb.rpc('owner_calculate_payroll',{p_payroll_period_id:id});if(error)throw error;toast(generated?`Đã tính lương; có ${generated} phiếu phạt chờ Owner duyệt. Quy tắc thưởng và lễ/Tết đã được tính.`:'Đã tính lại bảng lương, gồm phiếu cộng được duyệt và quy tắc thưởng/lễ Tết.');await loadPayroll();await selectPayrollPeriod(id);await loadOwnerPayrollMonth(initOwnerPayrollMonth())}catch(e){toast(e?.message||'Không thể tính lương.')}}
 async function loadPayrollRuns(p){
@@ -6579,7 +6600,7 @@ function exportPayrollReportExcel(){
  const blob=makeXlsxFile(sheets),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=`Bao_cao_ky_luong_${p.start_date}_${p.end_date}.xlsx`;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1500);toast('Đã xuất file Excel.');
 }
 async function openPayrollDailyDetail(metric){
- if(profile?.role!=='owner'||!payrollSelectedId)return;
+ if(!hasManagerPermission('payroll_view')||!payrollSelectedId)return;
  const modal=el('payrollDailyDetailModal'),list=el('payrollDailyDetailList');if(!modal||!list)return;
  const {data:p,error:pErr}=await sb.from('payroll_periods').select('id,period_name,start_date,end_date,status').eq('id',payrollSelectedId).eq('store_id',getActiveStoreId()).single();
  if(pErr||!p){toast('Không tìm thấy kỳ lương.');return}

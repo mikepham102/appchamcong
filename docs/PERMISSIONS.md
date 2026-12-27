@@ -6,8 +6,8 @@ Chốt ngày 30/10/2026. Mục tiêu: **mỗi chi nhánh có 1 Manager toàn quy
 
 | Tầng | Ai | Phạm vi |
 |---|---|---|
-| Hệ thống | **Owner** | Tạo/xóa chi nhánh, gán chi nhánh cho Manager, bật/tắt quyền, đổi vai trò, chuyển nhân viên giữa chi nhánh |
-| Vận hành | **Manager** | Toàn bộ nhân sự & vận hành **trong chi nhánh mình** (bật/tắt theo chi nhánh) |
+| Chủ phần mềm | **Owner** | Tạo/xóa chi nhánh, gán Manager vào chi nhánh, bật/tắt quyền, chuyển nhân viên giữa chi nhánh |
+| Chi nhánh | **Manager** | **Toàn quyền trong chi nhánh mình** — kể cả tạo/tính/chốt/trả kỳ lương, đơn giá, STK, duyệt hồ sơ (bật/tắt được theo chi nhánh) |
 | Tự phục vụ | **Employee** | Chỉ dữ liệu của chính mình |
 
 Nguyên tắc: **mọi quyền phải chặn ở database** (RLS hoặc RPC), không chỉ ẩn nút trên giao diện.
@@ -28,21 +28,20 @@ Nguyên tắc: **mọi quyền phải chặn ở database** (RLS hoặc RPC), kh
 | 10 | Lương | `payroll_adjust` | ✅ | Phiếu phạt / cộng / tạm ứng (**V84.34**, tách khỏi `leave_manage`) |
 | 11 | Chi nhánh | `branch_gps` | ✅ | Sửa địa chỉ + GPS + bán kính chi nhánh mình (**V84.34**) |
 | 12 | Kiểm toán | `audit_view` | ✅ | Xem nhật ký thao tác trong chi nhánh |
+| 13 | Lương | `payroll_manage` | ✅ | Tạo kỳ lương, tính lương, sinh phiếu phạt kỳ, chốt & trả lương (**V84.52**) |
 
-## 3. Chỉ Owner (không cấp cho Manager)
+> **Mặc định của một chi nhánh mua phần mềm: bật HẾT 13 khoá** (V84.52 seed sẵn, đồng thời có nút “Bật tất cả 13 quyền” trong *Quản trị → Quyền Manager* để chủ phần mềm hạ quyền từng chi nhánh khi cần).
+
+## 3. Chỉ chủ phần mềm (Owner) — không cấp cho Manager
 
 | Việc | Lý do |
 |---|---|
-| Tạo / xóa chi nhánh | Thay đổi phạm vi hệ thống |
+| Tạo / xóa chi nhánh | Thay đổi phạm vi hệ thống (bán cho chi nhánh mới) |
 | Gán Manager vào chi nhánh; bật/tắt quyền Manager | Phân quyền phải do chủ quyết |
-| **Đặt mức lương/giờ và ngày áp dụng** (`employee_salary`) | Quyết định chi phí — giữ ở Owner |
-| **Sửa số tài khoản ngân hàng của NV** (`employee_bank_edit`) | Chống gian lận tiền lương; NV tự nhập, Owner duyệt |
-| Tạo kỳ lương / tính lương / chốt kỳ (`payroll_manage`) | Chốt tiền |
 | Chuyển nhân viên sang chi nhánh khác | Ảnh hưởng dữ liệu 2 chi nhánh |
-| Đổi vai trò, khóa/xóa tài khoản | Không thể hoàn tác |
-| Giờ chấm công (đi trễ/ về sớm/ cutoff), WiFi, múi giờ | Cấu hình sâu (có thể mở sau nếu bạn muốn) |
+| Đổi vai trò tài khoản (employee ↔ manager ↔ owner) | Không thể hoàn tác |
 
-> Quyết định đã chốt: Manager **được xem lương** và **xem STK** để chi trả, nhưng **không được sửa STK**.
+> **Đã mở cho Manager từ V84.52** (trước đây Owner-only): tạo/tính/chốt/trả kỳ lương (`payroll_manage`), đặt đơn giá/giờ (`employee_edit`), sửa số tài khoản ngân hàng (`employee_edit`), duyệt yêu cầu sửa hồ sơ (`employee_edit`), xem STK để chi trả (`payroll_view`) — tất cả **chỉ trong chi nhánh của Manager đó**.
 
 ## 4. Quyền gắn với chi nhánh, không gắn với người
 
@@ -54,7 +53,7 @@ Hệ quả: 1 chi nhánh có 2 Manager thì 2 người dùng chung bộ quyền.
 | Mức | Bật | Dùng khi |
 |---|---|---|
 | Cơ bản | `employee_basic`, `schedule_manage`, `shift_registration`, `attendance_process`, `leave_manage`, `audit_view` | Manager mới, thử việc |
-| **Vận hành đầy đủ** ⭐ | Cả 12 quyền ở mục 2 | Manager chi nhánh (khuyến nghị) |
+| **Vận hành đầy đủ** ⭐ | Cả **13 quyền** ở mục 2 | Manager chi nhánh — **mặc định khi chi nhánh mua phần mềm (V84.52)** |
 
 ## 6. Trạng thái triển khai
 
@@ -62,8 +61,26 @@ Hệ quả: 1 chi nhánh có 2 Manager thì 2 người dùng chung bộ quyền.
 |---|---|---|
 | P1 | Sửa `create-employee` cho Manager có `employee_create` | ✅ Xong (V84.33) |
 | P2 | Thêm 4 khoá: `employee_edit`, `device_manage`, `payroll_adjust`, `branch_gps` | ✅ Xong code (V84.34) — chờ chạy SQL + deploy frontend |
-| P3 | Tách `employee_salary` / `employee_bank_edit`; bổ sung audit log cho các chỗ ghi trực tiếp | ⏳ Chưa làm |
-| P4 | Nút preset 2 mức + màn hình quyền gọn hơn | ⏳ Chưa làm |
+| P3 | Tách `employee_salary` / `employee_bank_edit`; bổ sung audit log cho các chỗ ghi trực tiếp | ✅ Gộp vào 13 khoá (V84.52) |
+| P4 | Nút preset 2 mức + màn hình quyền gọn hơn | ✅ Nút “Bật tất cả 13 quyền” (V84.52) — preset chi tiết chưa làm |
+| P5 | Manager toàn quyền chi nhánh (13 khoá, gỡ 14 hàm Owner-only) | ✅ Xong (V84.52) — chờ chạy SQL + push |
+
+### V84.52 — Manager toàn quyền chi nhánh
+
+- Thêm khoá thứ 13 `payroll_manage`; `owner_save_manager_permissions_v2` whitelist 13 khoá; `owner_get_manager_permissions` mặc định bật hết.
+- Seed `enabled = true` cho cả 13 khoá ở **mọi chi nhánh** (chủ phần mềm có thể tắt lại từng khoá).
+- Gỡ chặn Owner-only cho 14 hàm (patch tại chỗ bằng `pg_get_functiondef`, không ghi đè thân hàm):
+  `owner_create_payroll_period`, `owner_calculate_payroll`, `owner_set_payroll_status`,
+  `owner_add_payroll_adjustment`, `owner_review_payroll_adjustment_guarded`,
+  `owner_assign_queued_payroll_advances`, `owner_generate_payroll_penalties`,
+  `owner_set_employee_salary`, `owner_get_employee_bank_details`, `owner_save_employee_bank_details`,
+  `close_shift_registration_window`, `owner_review_employee_profile_change`,
+  `owner_prepare_payroll_bonuses_v1`, `owner_assign_standalone_payroll_adjustments`.
+- Frontend: tab **Hồ sơ chờ duyệt**, nút Sửa hồ sơ + đơn giá + STK, khu vực kỳ lương, tính/chốt/trả lương,
+  xuất bảng lương, chi tiết theo ngày — mở theo quyền thay vì chỉ Owner.
+- Nút **“Bật tất cả 13 quyền”** trong *Quản trị → Quyền Manager*.
+
+  
 
 ### Đã xử lý trong V84.34
 

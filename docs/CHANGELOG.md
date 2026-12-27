@@ -491,6 +491,43 @@ kèm cột `v8451_applied`.
 
 
 
+## V84.52 — Manager toàn quyền chi nhánh (13 khoá quyền) (30/10/2026)
+
+**Quyết định mô hình (chốt 30/10/2026):** HongCha HRM là phần mềm bán theo chi nhánh.
+- **Chủ phần mềm (Owner)** = tầng nhà cung cấp: tạo/xoá chi nhánh, giao Manager vào chi nhánh, bật/tắt quyền, chuyển NV giữa chi nhánh, đổi vai trò.
+- **Manager chi nhánh** = **toàn quyền trong chi nhánh mình**, kể cả tiền: tạo/tính/chốt/trả kỳ lương, đặt đơn giá, sửa STK, duyệt yêu cầu sửa hồ sơ.
+- **Nhân viên** = chỉ dữ liệu của mình.
+
+**Thay đổi DB (`HongCha_HRM_V84.52_Manager_Full_Branch_Authority.sql`):**
+1. Thêm khoá thứ **13** `payroll_manage` (tạo/tính/chốt/trả kỳ lương).
+2. Seed `enabled = true` cho **cả 13 khoá** ở mọi chi nhánh; `owner_get_manager_permissions` mặc định bật hết; `owner_save_manager_permissions_v2` whitelist 13 khoá.
+3. Gỡ chặn Owner-only cho **14 hàm** — dùng kỹ thuật **patch tại chỗ** (`pg_get_functiondef` → `regexp_replace` guard → `EXECUTE`), **không ghi đè thân hàm** bằng bản cũ trong dump nên không làm mất các bản vá sau này. Không khớp mẫu guard → `RAISE EXCEPTION` và rollback cả transaction.
+
+| Hàm | Cấp cho khoá |
+|---|---|
+| `owner_create_payroll_period`, `owner_calculate_payroll`, `owner_set_payroll_status`, `owner_prepare_payroll_bonuses_v1` | `payroll_manage` |
+| `owner_add_payroll_adjustment`, `owner_review_payroll_adjustment_guarded`, `owner_assign_queued_payroll_advances`, `owner_assign_standalone_payroll_adjustments`, `owner_generate_payroll_penalties` | `payroll_adjust` |
+| `owner_set_employee_salary`, `owner_save_employee_bank_details`, `owner_review_employee_profile_change` | `employee_edit` |
+| `owner_get_employee_bank_details` | `payroll_view` |
+| `close_shift_registration_window` | `schedule_manage` |
+
+**Vẫn chỉ Owner:** `create_branch`, `owner_save_manager_permissions_v2`, `owner_get_manager_permissions`, `owner_set_manager_branches`, `transfer_employee_branch`.
+
+> `owner_prepare_payroll_bonuses_v1` và `owner_assign_standalone_payroll_adjustments` không có trong dump nên patch "mềm": nếu body khác mẫu guard thì chỉ `NOTICE` và bỏ qua (xem `select` cuối file).
+
+**Thay đổi frontend (`index.html`):**
+- `MANAGER_PERMISSION_DEFS` thêm `payroll_manage`; nút **“Bật tất cả 13 quyền”**; cập nhật khối mô tả trong *Quản trị → Quyền Manager*.
+- Tab **Hồ sơ chờ duyệt** mở cho Manager có `employee_edit` (trước chỉ Owner).
+- Hồ sơ nhân viên: ô địa chỉ / ngân hàng / CCCD và đơn giá giờ mở theo `employee_edit` / `payroll_manage`; Manager lưu đơn giá qua RPC `owner_set_employee_salary`.
+- Khu vực **Lương**: panel kỳ lương, tạo kỳ, tính lương, chốt/trả, xuất Excel, chi tiết theo ngày, chọn kỳ — thay `role==='owner'` bằng `hasManagerPermission('payroll_manage' | 'payroll_view')`.
+- Thanh bên: mục Lương hiện theo `payroll_view` **hoặc** `payroll_manage`.
+
+**Kiểm tra sau khi chạy:** 2 câu `select` cuối file — 14 hàm nghiệp vụ `da_ap_dung = true`, 5 hàm nhà cung cấp `false`, mọi chi nhánh `so_quyen_bat = 13`.
+
+**Files:** `sql/migrations/HongCha_HRM_V84.52_Manager_Full_Branch_Authority.sql` · `sql/rollback/HongCha_HRM_V84.52_Rollback.sql` · `index.html` · `docs/PERMISSIONS.md`
+
+## V84.50 — Rà soát toàn bộ: Manager bị chặn ở 3 chỗ còn lại (30/10/2026)
+
 **Hiện tượng:** Owner đã bật quyền trong *Quản trị → Quyền Manager* nhưng Manager vẫn bị từ chối khi thao tác.
 
 **Cách rà:** quét toàn bộ `role==='owner'` ở frontend (68 chỗ) + toàn bộ `SECURITY DEFINER` function ở DB, đối chiếu với 12 khoá quyền. Chỉ còn 3 chỗ **thật sự chặn** (các chỗ khác là chủ ý: chi nhánh, quyền Manager, duyệt hồ sơ, kỳ lương).
