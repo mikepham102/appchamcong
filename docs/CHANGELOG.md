@@ -501,7 +501,11 @@ kèm cột `v8451_applied`.
 **Thay đổi DB (`HongCha_HRM_V84.52_Manager_Full_Branch_Authority.sql`):**
 1. Thêm khoá thứ **13** `payroll_manage` (tạo/tính/chốt/trả kỳ lương).
 2. Seed `enabled = true` cho **cả 13 khoá** ở mọi chi nhánh; `owner_get_manager_permissions` mặc định bật hết; `owner_save_manager_permissions_v2` whitelist 13 khoá.
-3. Gỡ chặn Owner-only cho **14 hàm** — dùng kỹ thuật **patch tại chỗ** (`pg_get_functiondef` → `regexp_replace` guard → `EXECUTE`), **không ghi đè thân hàm** bằng bản cũ trong dump nên không làm mất các bản vá sau này. Không khớp mẫu guard → `RAISE EXCEPTION` và rollback cả transaction.
+3. Gỡ chặn Owner-only cho **14 hàm** — **patch tại chỗ** bằng `pg_get_functiondef` → `regexp_replace` **điều kiện role** (không đụng thân hàm, không phụ thuộc cách viết khoảng trắng):
+   `v_role <> 'owner'` → `not (v_role='owner' or (v_role='manager' and has_perm('…')))`;
+   `public.my_role() <> 'owner'`, `public.is_owner()`, `public.is_store_owner(...)`, `role::text='owner'`, `p.role='owner'::user_role` — mỗi dạng có mẫu riêng.
+   **Hàm không khớp mẫu nào → chỉ `RAISE NOTICE` và bỏ qua**, cuối file có truy vấn in `guard_snippet` của hàm chưa sửa để xử lý tiếp.
+   *(Rev 2 sau lỗi `UNEXPECTED_BODY: owner_create_payroll_period` — bản đầu bám cả câu lệnh `if … then … end if;` nên vỡ khi thân hàm production viết khác dump.)*
 
 | Hàm | Cấp cho khoá |
 |---|---|
